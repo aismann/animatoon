@@ -14,6 +14,22 @@ namespace fs = std::filesystem;
 namespace pb
 {
 
+static std::unordered_map<std::string, std::string> g_res;  // filled once before the game thread starts
+
+static const std::string* resLookup(const std::string& path)
+{
+    if (path.compare(0, 4, "res:") != 0)
+        return nullptr;
+    auto it = g_res.find(path.substr(4));
+    return it == g_res.end() ? nullptr : &it->second;
+}
+
+void Platform::setResources(std::unordered_map<std::string, std::string>&& files, std::vector<std::string>&& names)
+{
+    g_res = std::move(files);
+    _resNames = std::move(names);
+}
+
 Platform& Platform::get()
 {
     static Platform p;
@@ -46,12 +62,27 @@ std::string trim(const std::string& s)
 
 bool fileExists(const std::string& path)
 {
+    if (path.compare(0, 4, "res:") == 0)
+    {
+        if (resLookup(path))
+            return true;
+        for (auto& n : Platform::get().resourceNames())
+            if (n == path.substr(4))
+                return true;
+        return false;
+    }
     std::error_code ec;
     return fs::is_regular_file(path, ec);
 }
 
 long fileSize(const std::string& path)
 {
+    if (path.compare(0, 4, "res:") == 0)
+    {
+        if (auto* s = resLookup(path))
+            return (long)s->size();
+        return fileExists(path) ? 1 : -1;  // listed but not preloaded (e.g. sound files)
+    }
     std::error_code ec;
     auto sz = fs::file_size(path, ec);
     return ec ? -1 : (long)sz;
@@ -59,6 +90,14 @@ long fileSize(const std::string& path)
 
 bool readFile(const std::string& path, std::string& out)
 {
+    if (path.compare(0, 4, "res:") == 0)
+    {
+        auto* s = resLookup(path);
+        if (!s)
+            return false;
+        out = *s;
+        return true;
+    }
     std::ifstream f(path, std::ios::binary);
     if (!f)
         return false;
@@ -100,44 +139,44 @@ std::string filePart(const std::string& path)
 }
 
 // ------------------------------------------------------------------ image header sizes
-static bool imageSize(const std::string& file, int& w, int& h)
+static bool imageSize(const std::string& data, int& w, int& h)
 {
-    std::ifstream f(file, std::ios::binary);
-    if (!f)
-        return false;
-    unsigned char hdr[32] = {};
-    f.read((char*)hdr, 32);
-    if (!std::memcmp(hdr, "\x89PNG", 4))
+    auto u = [&](size_t i) -> int { return i < data.size() ? (unsigned char)data[i] : 0; };
+    if (data.size() > 24 && !std::memcmp(data.data(), "\x89PNG", 4))
     {
-        w = (hdr[16] << 24) | (hdr[17] << 16) | (hdr[18] << 8) | hdr[19];
-        h = (hdr[20] << 24) | (hdr[21] << 16) | (hdr[22] << 8) | hdr[23];
+        w = (u(16) << 24) | (u(17) << 16) | (u(18) << 8) | u(19);
+        h = (u(20) << 24) | (u(21) << 16) | (u(22) << 8) | u(23);
         return true;
     }
-    if (hdr[0] == 0xFF && hdr[1] == 0xD8)  // JPEG: walk segments to SOFn
+    if (u(0) == 0xFF && u(1) == 0xD8)  // JPEG: walk segments to SOFn
     {
-        f.clear();
-        f.seekg(2);
-        for (;;)
+        size_t i = 2;
+        while (i + 9 < data.size())
         {
-            int c = f.get();
-            if (c == EOF)
-                return false;
-            if (c != 0xFF)
+            if (u(i) != 0xFF)
+            {
+                ++i;
                 continue;
-            int marker = f.get();
-            while (marker == 0xFF)
-                marker = f.get();
+            }
+            int marker = u(i + 1);
+            if (marker == 0xFF)
+            {
+                ++i;
+                continue;
+            }
             if (marker == 0xD8 || marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7))
+            {
+                i += 2;
                 continue;
-            int len = (f.get() << 8) | f.get();
+            }
+            int len = (u(i + 2) << 8) | u(i + 3);
             if ((marker >= 0xC0 && marker <= 0xCF) && marker != 0xC4 && marker != 0xC8 && marker != 0xCC)
             {
-                f.get();  // precision
-                h = (f.get() << 8) | f.get();
-                w = (f.get() << 8) | f.get();
+                h = (u(i + 5) << 8) | u(i + 6);
+                w = (u(i + 7) << 8) | u(i + 8);
                 return true;
             }
-            f.seekg(len - 2, std::ios::cur);
+            i += 2 + (size_t)len;
         }
     }
     return false;
@@ -152,7 +191,9 @@ int Platform::loadSheet(const std::string& relPath)
             return (int)i;
     Sheet s;
     s.path = relPath;
-    imageSize(_resRoot + "/" + relPath, s.w, s.h);
+    std::string data;
+    if (readFile("res:" + relPath, data))
+        imageSize(data, s.w, s.h);
     _sheets.push_back(s);
     return (int)_sheets.size() - 1;
 }

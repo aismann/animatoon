@@ -1,5 +1,7 @@
 #include "MainScene.h"
 
+#include <unordered_map>
+
 #include "GameHost.h"
 #include "axmol/audio/AudioEngine.h"
 
@@ -333,9 +335,29 @@ void MainScene::update(float)
     if (!_started)
     {
         _started = true;
-        std::string res = FileUtils::getInstance()->fullPathForFilename("data/items.xml");
-        auto cut = res.rfind("/data/items.xml");
-        std::string root = cut == std::string::npos ? "." : res.substr(0, cut);
+        // Read all bundled game data through FileUtils (works from an Android APK too) and hand it to the game thread.
+        std::unordered_map<std::string, std::string> files;
+        std::vector<std::string> names;
+        std::string manifest = FileUtils::getInstance()->getStringFromFile("manifest.txt");
+        size_t pos = 0;
+        while (pos < manifest.size())
+        {
+            size_t e = manifest.find('\n', pos);
+            if (e == std::string::npos)
+                e = manifest.size();
+            std::string line = manifest.substr(pos, e - pos);
+            pos = e + 1;
+            while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+                line.pop_back();
+            if (line.empty())
+                continue;
+            names.push_back(line);
+            bool isOgg = line.size() > 4 && line.compare(line.size() - 4, 4, ".ogg") == 0;
+            if (!isOgg)
+                files[line] = FileUtils::getInstance()->getStringFromFile(line);
+        }
+        pb::Platform::get().setResources(std::move(files), std::move(names));
+        std::string root = ".";
         std::string writable = FileUtils::getInstance()->getWritablePath() + "LostLabyrinthPortals";
         GameHost::start(root.c_str(), writable.c_str());
     }

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace pb
@@ -103,6 +104,11 @@ public:
     const std::string& writeRoot() const { return _writeRoot; }
     void setGlyphWidths(int font, const std::vector<float>& widths, float lineHeight);
 
+    // ---- bundled game data (preloaded on the main thread via Axmol's FileUtils, so it also works from an Android APK).
+    // Paths of the form "res:<relative path>" are served from this store by readFile()/fileSize()/fileExists().
+    void setResources(std::unordered_map<std::string, std::string>&& files, std::vector<std::string>&& names);
+    const std::vector<std::string>& resourceNames() const { return _resNames; }
+
     // ---- sheets (images)
     int loadSheet(const std::string& relPath);  // dedups, reads image size from header
     const Sheet& sheet(int id) const { return _sheets[id]; }
@@ -163,6 +169,7 @@ private:
     }
 
     std::string _resRoot, _writeRoot;
+    std::vector<std::string> _resNames;
 
     mutable std::mutex _mtx;
     std::condition_variable _cv;

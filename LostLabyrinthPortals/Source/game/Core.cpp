@@ -46,7 +46,7 @@ static std::set<std::string> g_sounds;
 // ================================================================ paths / misc
 std::string res_path(const std::string& rel)
 {
-    return P().resRoot() + "/" + rel;
+    return "res:" + rel;  // served from the preloaded resource store (see pb::Platform::setResources)
 }
 
 std::string save_path(const std::string& rel)
@@ -210,11 +210,9 @@ void load_message_list()
 // ================================================================ sound
 void load_sound()
 {
-    namespace fs = std::filesystem;
-    std::error_code ec;
-    for (auto& e : fs::directory_iterator(res_path("sound"), ec))
-        if (e.path().extension() == ".ogg")
-            g_sounds.insert(e.path().stem().string());
+    for (auto& n : P().resourceNames())
+        if (n.compare(0, 6, "sound/") == 0 && n.size() > 10 && n.compare(n.size() - 4, 4, ".ogg") == 0)
+            g_sounds.insert(n.substr(6, n.size() - 10));
 }
 
 void play_sound(const std::string& name)
