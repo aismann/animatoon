@@ -176,6 +176,8 @@ void load_preferences()
             preferences.sfx = a.second != "no";
         else if (a.first == "touch_controller")
             preferences.touch_controller = a.second == "yes";
+        else if (a.first == "stack_items")
+            preferences.stack_items = a.second == "yes";
     }
     P().setControllerVisible(preferences.touch_controller != 0);
 }
@@ -194,6 +196,7 @@ void save_preferences()
     d.root->set("music", preferences.music ? "yes" : "no");
     d.root->set("sfx", preferences.sfx ? "yes" : "no");
     d.root->set("touch_controller", preferences.touch_controller ? "yes" : "no");
+    d.root->set("stack_items", preferences.stack_items ? "yes" : "no");
     d.save(P().writeRoot() + "/config/preferences.xml");
 }
 

@@ -734,13 +734,31 @@ void character_gets_item(int type, int amount, int fuel, int magic_bonus_)
         fuel = item_db[type].fuel_randomized == 1 ? rnd(imax(1, item_db[type].fuel) - 1) + 1 : item_db[type].fuel;
     if (magic_bonus_ == -1)
         magic_bonus_ = item_db[type].artefact == 1 ? magic_bonus() : 0;
-    // each item is held separately: `amount` items -> `amount` slots with amount 1
-    for (int i = 0; i < imax(1, amount); ++i)
+    if (preferences.stack_items)
+    {
+        // stacking enabled (config/preferences.xml: stack_items="yes"): identical items share a slot
+        for (auto& it : inventory)
+            if (it.type == type && it.fuel == fuel && it.magic_bonus == magic_bonus_)
+            {
+                it.amount += imax(1, amount);
+                return;
+            }
+        item_in_inventory_struct n;
+        n.type = type;
+        n.amount = imax(1, amount);
+        n.fuel = fuel;
+        n.magic_bonus = magic_bonus_;
+        inventory.push_back(n);
+        return;
+    }
+    // default: every item holds its own inventory slot; `amount` copies are added
+    int count = imax(1, amount);
+    for (int i = 0; i < count; ++i)
     {
         item_in_inventory_struct n;
-        n.type        = type;
-        n.amount      = 1;
-        n.fuel        = fuel;
+        n.type = type;
+        n.amount = 1;
+        n.fuel = fuel;
         n.magic_bonus = magic_bonus_;
         inventory.push_back(n);
     }

@@ -319,6 +319,7 @@ struct preferences_struct
     int music = 1;  // background music on/off
     int sfx = 1;    // sound effects on/off
     int touch_controller = 0;  // old on-screen controller buttons (d-pad, C U P I E, Esc, OK ...) on/off
+    int stack_items = 0;  // 0 = every item holds its own inventory slot, 1 = identical items are stacked
     std::string language = "English";
 };
 
