@@ -419,8 +419,14 @@ void load_character(char_struct& c, const std::string& path)
             it.selected = n->attrOr("selected") == "yes";
             it.fuel = (int)val(n->attrOr("fuel", "0"));
             it.magic_bonus = (int)val(n->attrOr("magic_bonus", "0"));
-            if (it.type > 0)
-                inventory.push_back(it);
+            // older savegames stacked identical items: split them into one slot per item
+            for (int n2 = 0; n2 < (preferences.stack_items ? 1 : imax(1, it.amount)) && it.type > 0; ++n2)
+            {
+                item_in_inventory_struct one = it;
+                one.amount = preferences.stack_items ? it.amount : 1;
+                one.equipped = n2 == 0 ? it.equipped : 0;
+                inventory.push_back(one);
+            }
         }
         else if (n->name == "item_identification")
         {

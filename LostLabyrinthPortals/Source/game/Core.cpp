@@ -169,6 +169,8 @@ void load_preferences()
             preferences.fade_effect = a.second == "yes";
         else if (a.first == "language")
             preferences.language = a.second;
+        else if (a.first == "stack_items")
+            preferences.stack_items = a.second == "yes";
     }
 }
 
@@ -183,6 +185,7 @@ void save_preferences()
     d.root->set("DDD_effects", preferences.DDD_effects ? "yes" : "no");
     d.root->set("fade_effect", preferences.fade_effect ? "yes" : "no");
     d.root->set("language", preferences.language);
+    d.root->set("stack_items", preferences.stack_items ? "yes" : "no");
     d.save(P().writeRoot() + "/config/preferences.xml");
 }
 

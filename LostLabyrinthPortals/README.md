@@ -30,6 +30,13 @@ Nicht benötigte Engine-Teile (Lua, FairyGUI, 3D, Physik, …) sind in `cmake/mo
 
 Spielstände und Einstellungen liegen im beschreibbaren Axmol-Verzeichnis (`~/.config/.../LostLabyrinthPortals/{savegame,config}`).
 
+## Einstellungen
+
+`config/preferences.xml`:
+
+* `stack_items="no"` (Standard): jeder Gegenstand belegt einen eigenen Inventarplatz.
+* `stack_items="yes"`: gleiche Gegenstände werden gestapelt (Menge im Inventar).
+
 ## Portierungsnotizen
 
 * PureBasic-Colorkey: Bei `DisplayTransparentSprite` gilt reines Schwarz als transparent, auch bei PNGs mit Alphakanal. Das wird beim Laden in den Alphakanal gebacken (außer bei den `light*.png`-Overlays).

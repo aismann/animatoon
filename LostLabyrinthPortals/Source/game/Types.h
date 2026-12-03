@@ -298,6 +298,7 @@ struct preferences_struct
     int DDD_effects = 0;
     int fade_effect = 1;
     int inventory_smooth_scrolling = 0;
+    int stack_items = 0;  // 0 = every item holds its own inventory slot, 1 = identical items are stacked
     std::string language = "English";
 };
 
