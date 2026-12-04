@@ -651,6 +651,7 @@ static void use_power_screen(power_selection_struct& ps, int row_offset)
     const std::vector<int> ids = available_power_ids();
     ps.selected_power_id = 0;
     const int cols = imax(1, tile_columns[SPRITE_POWERS]);
+    float sel_px = -1, sel_py = -1;
     for (int y = 0; y < 6; ++y)
         for (int x = 0; x < 6; ++x)
         {
@@ -658,6 +659,8 @@ static void use_power_screen(power_selection_struct& ps, int row_offset)
             const float px = 434.f + x * 32, py = 32.f + y * 32;
             const bool cursor_here = ps.cursor.x == x && ps.cursor.y == y;
             draw_sheet_tile(SPRITE_FX, SPRITE_FX_GREY_BOX, px, py, false);  // cell background as in the inventory
+            if (cursor_here)
+                p.box(px, py, 32, 32, rgb(255, 140, 0), 150);  // selected cell: orange background under the icon
             if (idx < (int)ids.size())
             {
                 const int tile = power_db[ids[(size_t)idx]].tile;
@@ -668,15 +671,21 @@ static void use_power_screen(power_selection_struct& ps, int row_offset)
             }
             if (cursor_here)
             {
-                // selected cell: steady frame (the blinking cursor alone is easy to miss) + cursor
-                const uint32_t c = rgb(255, 200, 0);
-                p.line(px, py, px + 31, py, c);
-                p.line(px, py + 31, px + 31, py + 31, c);
-                p.line(px, py, px, py + 31, c);
-                p.line(px + 31, py, px + 31, py + 31, c);
                 p.blit(sheets[SPRITE_CURSOR], ps.cursor.frame * 32, 0, 32, 32, px, py);
+                sel_px = px;
+                sel_py = py;
             }
         }
+    if (sel_px >= 0)
+    {
+        // selected cell: steady 2 px frame just outside the cell (drawn after the grid so no neighbour
+        // cell covers it; the blinking cursor alone is easy to miss)
+        const uint32_t c = rgb(255, 220, 0);
+        p.box(sel_px - 2, sel_py - 2, 36, 2, c);
+        p.box(sel_px - 2, sel_py + 32, 36, 2, c);
+        p.box(sel_px - 2, sel_py, 2, 32, c);
+        p.box(sel_px + 32, sel_py, 2, 32, c);
+    }
     if (ids.size() > 36)  // scroll bar, same look as in the inventory
     {
         p.box(626, 32, 14, 192, 0x777777);
