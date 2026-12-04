@@ -217,6 +217,8 @@ void game_main()
     pb::makeDirs(P().writeRoot() + "/savegame");
     pb::makeDirs(P().writeRoot() + "/config");
     init_resources();
+    editor_apply_overrides();
+    int editor_test_running = 0;  // a test game started from the level editor is running
 
     if (pb::fileSize(save_path("character.xml")) > 0)
     {
@@ -254,8 +256,25 @@ void game_main()
                 game_paused = 0;
                 program_ends = 0;
                 character_died_flag = 0;
-                std::string choice = main_menu();
-                if (choice == message_list[MESSAGE_MENU_SPLASH_NEW_GAME])
+                std::string choice;
+                if (editor_test_running)
+                {
+                    // test game over (ESC or death): back into the level editor, the real savegame is used again
+                    editor_test_running = 0;
+                    set_save_dir("savegame");
+                    choice = level_editor(true) ? EDITOR_TEST_CHOICE : main_menu();
+                }
+                else
+                    choice = main_menu();
+                if (choice == EDITOR_TEST_CHOICE)
+                {
+                    if (program_ends == 0)
+                    {
+                        start_editor_test_game();
+                        editor_test_running = 1;
+                    }
+                }
+                else if (choice == message_list[MESSAGE_MENU_SPLASH_NEW_GAME])
                 {
                     if (program_ends == 0)
                     {
@@ -647,7 +666,8 @@ void game_main()
     catch (const pb::QuitException&)
     {
         // window closed: same behaviour as the original (save and leave)
-        if (!current_map.filename.empty() && pb::fileSize(save_path("character.xml")) > 0 && !character_died_flag)
+        if (!editor_active && !current_map.filename.empty() && pb::fileSize(save_path("character.xml")) > 0 &&
+            !character_died_flag)
         {
             try
             {

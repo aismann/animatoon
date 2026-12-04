@@ -292,4 +292,8 @@
     <text language="English">Unmark</text>
 	<text language="Deutsch">Markierung entfernen</text>
   </message>
+  <message id="74">
+    <text language="English">Map Editor</text>
+	<text language="Deutsch">Map-Editor</text>
+  </message>
 </Lost_Labyrinth_Messages>

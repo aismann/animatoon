@@ -279,6 +279,19 @@ int magic_bonus();
 int random_item_type(int rarity = 5, const std::string& cls = "", int artefact = 0);
 void add_random_item(int x, int y, int rarity = 5, const std::string& cls = "");
 
+// ---------------------------------------------------------------- level editor (Editor.cpp)
+// main_menu() returns this when the level editor asked for a test game (map / start field in editor_test_*)
+extern const char* const EDITOR_TEST_CHOICE;
+extern std::string editor_test_map;
+extern int editor_test_x, editor_test_y;
+extern int editor_active;  // 1 while the editor owns the map globals (no savegame writes on quit)
+void set_save_dir(const std::string& dir);  // "savegame" (default) or "savegame_test" (editor test games)
+const std::string& save_dir();
+void editor_apply_overrides();  // maps saved by the editor where the bundled files are read-only (Android)
+// runs the editor; resume = come back from a test game. Returns true if a test game should start.
+bool level_editor(bool resume);
+void start_editor_test_game();  // character + map for the test game (after level_editor() returned true)
+
 // ---------------------------------------------------------------- game thread entry
 void game_main();  // runs the whole game (blocking); throws pb::QuitException on exit
 

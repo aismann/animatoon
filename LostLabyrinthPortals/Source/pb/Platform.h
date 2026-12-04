@@ -142,6 +142,18 @@ struct ListMenuSpec
     std::vector<ListMenuEntry> entries;
 };
 
+// ---------------------------------------------------------------- text input (ax::ui::EditBox overlay)
+// The game thread asks for a line of text (level editor: names, file names, numbers); MainScene shows an
+// ui::EditBox at the given rect (game coordinates) and opens the keyboard (native on Android / Windows).
+struct TextInputState
+{
+    bool open       = false;
+    uint64_t version = 0;  // changes when a new input is opened
+    float x = 0, y = 0, w = 0, h = 0;
+    std::string text;  // initial text
+    bool numeric = false;
+};
+
 struct ListMenuState
 {
     bool open               = false;
@@ -169,6 +181,12 @@ public:
     // APK). Paths of the form "res:<relative path>" are served from this store by readFile()/fileSize()/fileExists().
     void setResources(std::unordered_map<std::string, std::string>&& files, std::vector<std::string>&& names);
     const std::vector<std::string>& resourceNames() const { return _resNames; }
+    // game thread: replace / add one bundled file in the store (level editor saves maps); adds it to resourceNames()
+    void setResource(const std::string& relPath, const std::string& data);
+    // folder the bundled files come from on disk ("" or not writable on Android: inside the APK). On Windows the
+    // build's Content folder links to the project's Content folder, so the level editor saves maps right there.
+    void setResourceDiskRoot(const std::string& dir) { _resDiskRoot = dir; }
+    const std::string& resourceDiskRoot() const { return _resDiskRoot; }
 
     // ---- sheets (images)
     int loadSheet(const std::string& relPath);  // dedups, reads image size from header
@@ -211,6 +229,12 @@ public:
     int listMenuTakeHover();  // entry the mouse entered since the last call, -1 = none
     int listMenuTakeClick();  // entry clicked / tapped since the last call, -1 = none
 
+    // ---- game thread: text input (ui::EditBox overlay)
+    void textInputOpen(const std::string& text, float x, float y, float w, float h, bool numeric = false);
+    void textInputClose();
+    std::string textInputText();               // what is in the box right now
+    bool textInputTakeReturn(std::string& out);  // true once after RETURN / "done" on the keyboard
+
     // ---- game thread: input
     void examineKeyboard();
     bool keyPushed(int key) const;
@@ -249,6 +273,9 @@ public:
     bool takeListMenu(ListMenuState& io);  // true if open/content/selection changed (spec copied on content change)
     void onListMenuHover(int index);
     void onListMenuClick(int index);
+    bool takeTextInput(TextInputState& io);  // true if opened / closed / reopened
+    void onTextInputChanged(const std::string& text);
+    void onTextInputReturn(const std::string& text);
 
 private:
     Platform() = default;
@@ -258,7 +285,7 @@ private:
             throw QuitException{};
     }
 
-    std::string _resRoot, _writeRoot;
+    std::string _resRoot, _writeRoot, _resDiskRoot;
     std::vector<std::string> _resNames;
 
     mutable std::mutex _mtx;
@@ -292,6 +319,9 @@ private:
     bool _musicChanged = false;
     ListMenuState _list;
     int _listHover = -1, _listClick = -1;
+    TextInputState _textIn;
+    std::string _textCurrent;
+    bool _textReturned = false;
     std::string _screenshot;
 };
 

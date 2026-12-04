@@ -77,6 +77,17 @@ int mapKey(EventKeyboard::KeyCode k)
     return 0;
 }
 
+// RETURN / "done" in the level editor's text box goes back to the game thread
+class TextInputDelegate : public ui::EditBoxDelegate
+{
+public:
+    void editBoxReturn(ui::EditBox* box) override
+    {
+        pb::Platform::get().onTextInputReturn(std::string(box->getText()));
+    }
+};
+TextInputDelegate g_textInputDelegate;
+
 Color32 toColor(uint32_t c, uint8_t alpha = 255)
 {
     return Color32((uint8_t)(c & 255), (uint8_t)((c >> 8) & 255), (uint8_t)((c >> 16) & 255), alpha);
@@ -627,6 +638,13 @@ void MainScene::update(float)
                 files[line] = FileUtils::getInstance()->getStringFromFile(line);
         }
         pb::Platform::get().setResources(std::move(files), std::move(names));
+        // folder of the bundled files on disk, so the level editor can save maps there (Windows: the build's
+        // Content folder links to the project's Content folder). Inside an Android APK it stays empty.
+        std::string manifestPath = FileUtils::getInstance()->fullPathForFilename("manifest.txt");
+        size_t slash             = manifestPath.find_last_of("/\\");
+        if (slash != std::string::npos && !manifestPath.empty() && manifestPath[0] != '@' &&
+            manifestPath.compare(0, 7, "assets/") != 0)
+            pb::Platform::get().setResourceDiskRoot(manifestPath.substr(0, slash + 1));
         std::string root     = ".";
         std::string writable = FileUtils::getInstance()->getWritablePath() + "LostLabyrinthPortals";
         GameHost::start(root.c_str(), writable.c_str());
@@ -657,10 +675,52 @@ void MainScene::update(float)
     animateCreatures();  // runs every frame, also while the game thread waits for input
     if (_listMenu)
         _listMenu->sync();
+    syncTextInput();
     plat.signalFrameDone();
     if (plat.quitting())
     {
         GameHost::stop();
         _director->end();
     }
+}
+
+void MainScene::syncTextInput()
+{
+    auto& plat = pb::Platform::get();
+    if (plat.takeTextInput(_textIn))
+    {
+        if (_edit)
+        {
+            _edit->removeFromParent();
+            _edit = nullptr;
+        }
+        if (_textIn.open)
+        {
+            auto* bg = ui::Scale9Sprite::create("white.png");
+            _edit    = ui::EditBox::create(Size(_textIn.w, _textIn.h), bg);
+            if (_edit)
+            {
+                _edit->setAnchorPoint(Vec2(0.f, 0.f));
+                _edit->setPosition(Vec2(_textIn.x, kH - _textIn.y - _textIn.h));
+                _edit->setFontSize((int)(_textIn.h * 0.55f));
+                _edit->setFontColor(Color32(0, 0, 0, 255));
+                _edit->setInputMode(ui::EditBox::InputMode::SINGLE_LINE);
+                _edit->setReturnType(ui::EditBox::KeyboardReturnType::DONE);
+                _edit->setMaxLength(200);
+                _edit->setText(_textIn.text);
+                _edit->setDelegate(&g_textInputDelegate);
+                addChild(_edit, 20);
+                _editOpenKeyboard = true;
+            }
+        }
+        return;
+    }
+    if (!_edit)
+        return;
+    if (_editOpenKeyboard)
+    {
+        _editOpenKeyboard = false;
+        _edit->openKeyboard();
+    }
+    plat.onTextInputChanged(std::string(_edit->getText()));
 }

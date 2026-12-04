@@ -30,6 +30,13 @@ void Platform::setResources(std::unordered_map<std::string, std::string>&& files
     _resNames = std::move(names);
 }
 
+void Platform::setResource(const std::string& relPath, const std::string& data)
+{
+    g_res[relPath] = data;
+    if (std::find(_resNames.begin(), _resNames.end(), relPath) == _resNames.end())
+        _resNames.push_back(relPath);
+}
+
 Platform& Platform::get()
 {
     static Platform p;
@@ -594,6 +601,70 @@ void Platform::onListMenuClick(int index)
     std::lock_guard<std::mutex> lk(_mtx);
     if (_list.open)
         _listClick = index;
+}
+
+// ------------------------------------------------------------------ text input
+void Platform::textInputOpen(const std::string& text, float x, float y, float w, float h, bool numeric)
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    _textIn.open    = true;
+    _textIn.text    = text;
+    _textIn.x       = x;
+    _textIn.y       = y;
+    _textIn.w       = w;
+    _textIn.h       = h;
+    _textIn.numeric = numeric;
+    ++_textIn.version;
+    _textCurrent  = text;
+    _textReturned = false;
+}
+
+void Platform::textInputClose()
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    _textIn.open  = false;
+    _textReturned = false;
+}
+
+std::string Platform::textInputText()
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    return _textCurrent;
+}
+
+bool Platform::textInputTakeReturn(std::string& out)
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    if (!_textReturned)
+        return false;
+    _textReturned = false;
+    out           = _textCurrent;
+    return true;
+}
+
+bool Platform::takeTextInput(TextInputState& io)
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    if (io.open == _textIn.open && io.version == _textIn.version)
+        return false;
+    io = _textIn;
+    return true;
+}
+
+void Platform::onTextInputChanged(const std::string& text)
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    if (_textIn.open)
+        _textCurrent = text;
+}
+
+void Platform::onTextInputReturn(const std::string& text)
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    if (!_textIn.open)
+        return;
+    _textCurrent  = text;
+    _textReturned = true;
 }
 
 void Platform::requestQuit()

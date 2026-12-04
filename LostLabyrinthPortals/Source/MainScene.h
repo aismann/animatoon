@@ -33,6 +33,7 @@ private:
     ax::Label* nextLabel(int font);
     void animateCreatures();  // redraws the animated DrawNode monsters (pb::Cmd::Creature) every frame
     void setupController();
+    void syncTextInput();  // shows / hides the ui::EditBox the game thread asked for (pb::Platform::textInputOpen)
 
     ax::Node* _layer = nullptr;
     ax::LayerColor* _background = nullptr;
@@ -54,6 +55,9 @@ private:
     std::vector<CreatureSlot> _creatures;
     size_t _creatureUsed = 0;
     ListMenuView* _listMenu = nullptr;  // scrollable menu lists (ui::ListView), e.g. Eigenschaften
+    ax::ui::EditBox* _edit  = nullptr;  // text input of the level editor (native keyboard on Android)
+    pb::TextInputState _textIn;
+    bool _editOpenKeyboard = false;      // open the keyboard one frame after the box was added
     int _z = 0;
     int _musicId = -1;  // AudioEngine id of the looping background music, -1 = none
     bool _started = false;

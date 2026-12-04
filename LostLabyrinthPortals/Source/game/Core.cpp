@@ -51,9 +51,22 @@ std::string res_path(const std::string& rel)
     return "res:" + rel;  // served from the preloaded resource store (see pb::Platform::setResources)
 }
 
+static std::string g_save_dir = "savegame";  // "savegame_test" while a level editor test game runs
+
+void set_save_dir(const std::string& dir)
+{
+    g_save_dir = dir;
+    pb::makeDirs(P().writeRoot() + "/" + g_save_dir);
+}
+
+const std::string& save_dir()
+{
+    return g_save_dir;
+}
+
 std::string save_path(const std::string& rel)
 {
-    return P().writeRoot() + "/savegame/" + rel;
+    return P().writeRoot() + "/" + g_save_dir + "/" + rel;
 }
 
 std::string file_part(const std::string& p)
