@@ -615,8 +615,11 @@ static void use_power_screen(power_selection_struct& ps, int row_offset)
     if (sid > 0)
     {
         const auto& pw = power_db[sid];
-        p.text(434, 240, pw.name, rgb(0, 255, 255));
-        int y = 256;
+        // like the inventory: icon of the selected power, name next to it
+        draw_sheet_tile(SPRITE_POWERS, pw.tile, 434, 240, false);
+        wrap_text(468, 240, pw.name, 640 - 468, 16, rgb(0, 255, 255));
+        p.setFont(pb::FONT_VERDANA);
+        int y = 274;
         if (pw.success_attribute > 0)
         {
             p.text(434, (float)y, message_list[MESSAGE_SUCCESS_CHANCE] + ": " + str(power_success_chance(sid)) + "%",
@@ -653,18 +656,26 @@ static void use_power_screen(power_selection_struct& ps, int row_offset)
         {
             const int idx = (row_offset + y) * 6 + x;
             const float px = 434.f + x * 32, py = 32.f + y * 32;
-            int tx = 0, ty = 0;
+            const bool cursor_here = ps.cursor.x == x && ps.cursor.y == y;
+            draw_sheet_tile(SPRITE_FX, SPRITE_FX_GREY_BOX, px, py, false);  // cell background as in the inventory
             if (idx < (int)ids.size())
             {
                 const int tile = power_db[ids[(size_t)idx]].tile;
-                ty = tile / cols;
-                tx = tile - ty * cols;
-                if (ps.cursor.x == x && ps.cursor.y == y)
+                const int ty = tile / cols, tx = tile - ty * cols;
+                p.blit(sheets[SPRITE_POWERS], tx * 32, ty * 32, 32, 32, px, py);
+                if (cursor_here)
                     ps.selected_power_id = ids[(size_t)idx];
             }
-            p.blit(sheets[SPRITE_POWERS], tx * 32, ty * 32, 32, 32, px, py, 255, true);
-            if (ps.cursor.x == x && ps.cursor.y == y)
+            if (cursor_here)
+            {
+                // selected cell: steady frame (the blinking cursor alone is easy to miss) + cursor
+                const uint32_t c = rgb(255, 200, 0);
+                p.line(px, py, px + 31, py, c);
+                p.line(px, py + 31, px + 31, py + 31, c);
+                p.line(px, py, px, py + 31, c);
+                p.line(px + 31, py, px + 31, py + 31, c);
                 p.blit(sheets[SPRITE_CURSOR], ps.cursor.frame * 32, 0, 32, 32, px, py);
+            }
         }
     if (ids.size() > 36)  // scroll bar, same look as in the inventory
     {
