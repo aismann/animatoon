@@ -31,7 +31,7 @@ void init_character(char_struct& c)
         c.ability[i] = a;
     }
     for (auto& p : c.power)
-        p.cooldown = 0;
+        p = char_power_struct{};
     for (auto& it : c.item_identification)
         it.identified = item_identification_global;
     c.game_end_message.clear();
@@ -324,11 +324,13 @@ void save_character(char_struct& c, const std::string& path)
         if (a.adjustment_percentage != 100) n->set("adjustment_percentage", str(a.adjustment_percentage));
     }
     for (int i = 0; i < MAX_NUMBER_OF_POWERS; ++i)
-        if (c.power[i].cooldown > 0)
+        if (c.power[i].cooldown > 0 || c.power[i].marked)
         {
             XmlNode* n = m->add("power");
             n->set("id", str(i));
             n->set("cooldown", str(c.power[i].cooldown));
+            if (c.power[i].marked)
+                n->set("marked", "yes");
         }
     for (auto& it : inventory)
     {
@@ -410,7 +412,10 @@ void load_character(char_struct& c, const std::string& path)
         {
             int id = (int)val(n->attrOr("id", "0"));
             if (id > 0 && id < MAX_NUMBER_OF_POWERS)
+            {
                 c.power[id].cooldown = (int)val(n->attrOr("cooldown", "0"));
+                c.power[id].marked   = n->attrOr("marked") == "yes";
+            }
         }
         else if (n->name == "item")
         {

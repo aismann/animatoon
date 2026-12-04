@@ -284,4 +284,12 @@
     <text language="English">On-screen buttons</text>
 	<text language="Deutsch">Bildschirm-Tasten</text>
   </message>
+  <message id="72">
+    <text language="English">Mark</text>
+	<text language="Deutsch">Markieren</text>
+  </message>
+  <message id="73">
+    <text language="English">Unmark</text>
+	<text language="Deutsch">Markierung entfernen</text>
+  </message>
 </Lost_Labyrinth_Messages>

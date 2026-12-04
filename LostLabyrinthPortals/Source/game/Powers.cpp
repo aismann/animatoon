@@ -659,10 +659,11 @@ static void use_power_screen(power_selection_struct& ps, int row_offset)
             const float px = 434.f + x * 32, py = 32.f + y * 32;
             const bool cursor_here = ps.cursor.x == x && ps.cursor.y == y;
             draw_sheet_tile(SPRITE_FX, SPRITE_FX_GREY_BOX, px, py, false);  // cell background as in the inventory
-            if (cursor_here)
-                p.box(px, py, 32, 32, rgb(255, 140, 0), 150);  // selected cell: orange background under the icon
             if (idx < (int)ids.size())
             {
+                // marked powers (Space / popup "Mark"): orange background, stays when the menu is reopened
+                if (current_character.power[ids[(size_t)idx]].marked)
+                    p.box(px, py, 32, 32, rgb(255, 140, 0), 170);
                 const int tile = power_db[ids[(size_t)idx]].tile;
                 const int ty = tile / cols, tx = tile - ty * cols;
                 p.blit(sheets[SPRITE_POWERS], tx * 32, ty * 32, 32, 32, px, py);
@@ -776,6 +777,8 @@ int use_power()
             return false;
         menu_reset_entries(power_menu);
         add_menu_entry(power_menu, power_db[ps.selected_power_id].name);
+        add_menu_entry(power_menu, message_list[current_character.power[ps.selected_power_id].marked ? MESSAGE_POWER_UNMARK
+                                                                                                    : MESSAGE_POWER_MARK]);
         add_menu_entry(power_menu, message_list[MESSAGE_CANCEL]);
         menu_auto_set(power_menu);
         power_menu.selected_entry = 0;
@@ -839,6 +842,13 @@ int use_power()
                 ++ps.cursor.y;
             else if (row_offset < max_row_offset)
                 ++row_offset;
+            key_lock = true;
+        }
+        if (p.keyPushed(pb::K_SPACE) && !key_lock && !menu_open && ps.selected_power_id > 0)
+        {
+            // Space toggles the mark of the power under the cursor (like selecting items for pickup)
+            auto& cp = current_character.power[ps.selected_power_id];
+            cp.marked = cp.marked ? 0 : 1;
             key_lock = true;
         }
         if (p.keyPushed(pb::K_RETURN) && !key_lock)
@@ -944,7 +954,14 @@ int use_power()
             if (power_menu.selected_entry == 0 && ps.selected_power_id > 0)
                 leave = true;  // first entry = the power: use it
             else
-                close_power_menu();  // "Cancel"
+            {
+                if (power_menu.selected_entry == 1 && ps.selected_power_id > 0)
+                {
+                    auto& cp = current_character.power[ps.selected_power_id];  // "Mark" / "Unmark"
+                    cp.marked = cp.marked ? 0 : 1;
+                }
+                close_power_menu();  // and "Cancel"
+            }
         }
         if (p.keyReleased(pb::K_ALL))
             key_lock = false;
@@ -996,6 +1013,7 @@ int use_power()
     }
     if (!esc && id > 0)
     {
+        current_character.power[id].marked = 1;  // used powers stay marked in the power menu (saved)
         use_power_effect(id);
         if (power_db[id].end_turn == 1)
             rc = 1;

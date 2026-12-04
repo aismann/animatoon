@@ -31,7 +31,7 @@ constexpr int MAX_NUMBER_OF_MONSTER_AFFLICTIONS = 5;
 constexpr int MAX_NUMBER_OF_ITEMS = 255;
 constexpr int MAX_NUMBER_OF_ITEM_ABILITY_BONI = 5;
 constexpr int MAX_NUMBER_OF_ITEM_UNEQUIP_CLASSES = 5;
-constexpr int MAX_NUMBER_OF_MESSAGES = 72;
+constexpr int MAX_NUMBER_OF_MESSAGES = 74;
 constexpr int SETTING_MAP_SCREEN_SCROLLING_STEP = 2;
 constexpr int INVENTORY_ROWS = 6;
 constexpr int INVENTORY_COLUMNS = 6;
@@ -118,7 +118,9 @@ enum Msg
     MESSAGE_CREDITS_TEXT,
     MESSAGE_SETTINGS_HINT,
     MESSAGE_TEXT_SCREEN_HINT,
-    MESSAGE_SETTINGS_CONTROLLER  // id 71: on-screen controller buttons on/off
+    MESSAGE_SETTINGS_CONTROLLER,  // id 71: on-screen controller buttons on/off
+    MESSAGE_POWER_MARK,           // id 72: power menu popup "Mark"
+    MESSAGE_POWER_UNMARK          // id 73: power menu popup "Unmark"
 };
 
 // sprite sheets (ids into pb::Platform sheets, filled by load_sprites())
@@ -550,6 +552,7 @@ struct power_db_struct
 struct char_power_struct
 {
     int cooldown = 0;
+    int marked = 0;  // marked in the power menu (stays marked, saved with the character)
 };
 
 struct power_selection_struct
