@@ -662,6 +662,21 @@ static void use_power_screen(power_selection_struct& ps, int row_offset)
     draw_exit_button();
 }
 
+// entry of a popup menu under (x, y), -1 if none (same as in the inventory)
+static int power_menu_entry_at(const menu_struct& m, int x, int y)
+{
+    if (m.menu_open != 1 || x < m.x || x > m.x + m.width)
+        return -1;
+    int ey = m.y;
+    for (int i = 0; i < m.number_of_entries; ++i)
+    {
+        if (y >= ey && y <= ey + m.entry_height)
+            return i;
+        ey += m.entry_height + m.spacing + m.padding;
+    }
+    return -1;
+}
+
 int use_power()
 {
     auto& p = P();
@@ -703,30 +718,71 @@ int use_power()
         cy = (y - 32) / 32;
         return true;
     };
+    // popup menu at the cursor, like the item menu of the inventory: "<power name>" uses it, "Cancel" closes
+    menu_struct power_menu;
+    reset_menu(power_menu);
+    add_menu_entry(power_menu, message_list[MESSAGE_CANCEL]);
+    power_menu.font = pb::FONT_SMALL;
+    menu_auto_set(power_menu);
+    power_menu.spacing = 0;
+    power_menu.padding = 0;
+    power_menu.menu_open = 0;
+    power_menu.entry_border = 0;
+    power_menu.border = 1;
+    power_menu.use_mouse = 1;  // hover highlights the entry under the mouse (display_menu)
+    auto open_power_menu = [&]()
+    {
+        if (ps.selected_power_id <= 0)
+            return false;
+        menu_reset_entries(power_menu);
+        add_menu_entry(power_menu, power_db[ps.selected_power_id].name);
+        add_menu_entry(power_menu, message_list[MESSAGE_CANCEL]);
+        menu_auto_set(power_menu);
+        power_menu.selected_entry = 0;
+        power_menu.menu_open = 1;
+        return true;
+    };
+    auto close_power_menu = [&]()
+    {
+        power_menu.menu_open = 0;
+        power_menu.selected_entry = 0;
+    };
     use_power_screen(ps, row_offset);  // sets ps.selected_power_id for the start cursor
     while (!leave)
     {
         p.examineKeyboard();
         const int number_of_powers = (int)available_power_ids().size();
         const int max_row_offset = imax(0, (number_of_powers + 5) / 6 - 6);
+        const bool menu_open = power_menu.menu_open == 1;
+        bool menu_choose = false;
         if (p.keyReleased(pb::K_ESCAPE))
         {
-            leave = true;
-            esc = true;
+            if (menu_open)
+                close_power_menu();  // Esc first closes the popup, a second Esc leaves
+            else
+            {
+                leave = true;
+                esc = true;
+            }
         }
-        if (p.keyPushed(pb::K_LEFT) && !key_lock && ps.cursor.x > 0)
+        if (p.keyPushed(pb::K_LEFT) && !key_lock && ps.cursor.x > 0 && !menu_open)
         {
             --ps.cursor.x;
             key_lock = true;
         }
-        if (p.keyPushed(pb::K_RIGHT) && !key_lock && ps.cursor.x < 5)
+        if (p.keyPushed(pb::K_RIGHT) && !key_lock && ps.cursor.x < 5 && !menu_open)
         {
             ++ps.cursor.x;
             key_lock = true;
         }
         if (p.keyPushed(pb::K_UP) && !key_lock)
         {
-            if (ps.cursor.y > 0)
+            if (menu_open)
+            {
+                if (--power_menu.selected_entry < 0)
+                    power_menu.selected_entry = power_menu.number_of_entries - 1;
+            }
+            else if (ps.cursor.y > 0)
                 --ps.cursor.y;
             else if (row_offset > 0)
                 --row_offset;
@@ -734,14 +790,28 @@ int use_power()
         }
         if (p.keyPushed(pb::K_DOWN) && !key_lock)
         {
-            if (ps.cursor.y < 5)
+            if (menu_open)
+            {
+                if (++power_menu.selected_entry >= power_menu.number_of_entries)
+                    power_menu.selected_entry = 0;
+            }
+            else if (ps.cursor.y < 5)
                 ++ps.cursor.y;
             else if (row_offset < max_row_offset)
                 ++row_offset;
             key_lock = true;
         }
-        if (p.keyReleased(pb::K_RETURN))
-            leave = true;
+        if (p.keyPushed(pb::K_RETURN) && !key_lock)
+        {
+            if (menu_open)
+                menu_choose = true;
+            else if (!open_power_menu())
+            {
+                leave = true;  // Return on an empty cell leaves, as before
+                esc = true;
+            }
+            key_lock = true;
+        }
         // ---- mouse / touch: hover moves the cursor, click (touch: second tap) on the cursor cell uses the
         // power, dragging the grid / mouse wheel / tapping the scroll bar scrolls the rows
         {
@@ -751,8 +821,10 @@ int use_power()
             const bool moved = mx != mouse_x || my != mouse_y;
             mouse_x = mx;
             mouse_y = my;
+            power_menu.mouse_x = mx;
+            power_menu.mouse_y = my;
             int cx = 0, cy = 0;
-            if (moved && !down && cell_at(mx, my, cx, cy))
+            if (moved && !down && !menu_open && cell_at(mx, my, cx, cy))
             {
                 ps.cursor.x = cx;
                 ps.cursor.y = cy;
@@ -764,7 +836,7 @@ int use_power()
                 touch_origin_x = mx;
                 touch_origin_y = touch_drag_y = my;
             }
-            if (touch_active && down && cell_at(touch_origin_x, touch_origin_y, cx, cy))
+            if (touch_active && down && !menu_open && cell_at(touch_origin_x, touch_origin_y, cx, cy))
             {
                 const int dy = my - touch_drag_y;
                 if (dy <= -32 && row_offset < max_row_offset)
@@ -789,15 +861,23 @@ int use_power()
                     leave = true;  // close button = Esc
                     esc = true;
                 }
+                else if (!touch_dragged && menu_open)
+                {
+                    const int e = power_menu_entry_at(power_menu, tx, ty);
+                    if (e >= 0)
+                    {
+                        power_menu.selected_entry = e;
+                        menu_choose = true;
+                    }
+                    else
+                        close_power_menu();  // tap outside the popup closes it
+                }
                 else if (!touch_dragged)
                 {
                     if (cell_at(tx, ty, cx, cy))
                     {
                         if (cx == ps.cursor.x && cy == ps.cursor.y)
-                        {
-                            if (ps.selected_power_id > 0)  // tap on an empty cell does nothing
-                                leave = true;
-                        }
+                            open_power_menu();  // tap on an empty cell does nothing
                         else
                         {
                             ps.cursor.x = cx;
@@ -814,17 +894,34 @@ int use_power()
                 }
             }
             const int wheel = p.mouseWheel();
-            if (wheel < 0 && row_offset < max_row_offset)
+            if (!menu_open && wheel < 0 && row_offset < max_row_offset)
                 ++row_offset;
-            else if (wheel > 0 && row_offset > 0)
+            else if (!menu_open && wheel > 0 && row_offset > 0)
                 --row_offset;
+        }
+        if (menu_choose)
+        {
+            if (power_menu.selected_entry == 0 && ps.selected_power_id > 0)
+                leave = true;  // first entry = the power: use it
+            else
+                close_power_menu();  // "Cancel"
         }
         if (p.keyReleased(pb::K_ALL))
             key_lock = false;
         blink_cursor(ps.cursor);
         if (!leave)
         {
+            const int keep_id = ps.selected_power_id;
             use_power_screen(ps, row_offset);
+            if (power_menu.menu_open == 1)
+            {
+                ps.selected_power_id = keep_id;  // the popup belongs to the power it was opened for
+                power_menu.x = 434 + ps.cursor.x * 32 + 16;
+                power_menu.y = 32 + ps.cursor.y * 32 + 16;
+                if (power_menu.width > 0 && power_menu.x + power_menu.width > 637)
+                    power_menu.x = 637 - power_menu.width;  // keep long power names on screen
+                display_menu(power_menu);
+            }
             p.flip();
         }
     }
