@@ -16,7 +16,7 @@ using pb::XmlNode;
 
 // ================================================================ globals
 const char* version_number = "3.0.2";
-std::string program_title = std::string("Lost Labyrinth: Portals ") + version_number;
+std::string program_title  = std::string("Lost Labyrinth: Portals ") + version_number;
 char_struct current_character;
 map_struct current_map;
 preferences_struct preferences;
@@ -34,14 +34,15 @@ std::vector<item_db_struct> item_db(MAX_NUMBER_OF_ITEMS);
 std::list<item_on_map_struct> item_on_map;
 std::list<dungeon_struct> dungeon_on_map;
 std::vector<std::string> message_list(MAX_NUMBER_OF_MESSAGES + 1);
-int silhouette = 0;
-int startLastPoint = 1;
+int silhouette                 = 0;
+int startLastPoint             = 1;
 int item_identification_global = 1;
 int wWidth = 640, wHeight = 480;
 int sheets[SPRITE_COUNT];
 int tile_columns[SPRITE_COUNT];
 
 static std::set<std::string> g_sounds;
+static std::string g_music_track;  // resource path of the background music, empty = none
 
 // ================================================================ paths / misc
 std::string res_path(const std::string& rel)
@@ -70,8 +71,7 @@ void error_message(const std::string& msg)
 
 bool compare_string_lists(const std::string& a, const std::string& b, char sep)
 {
-    auto split = [&](const std::string& s)
-    {
+    auto split = [&](const std::string& s) {
         std::vector<std::string> v;
         std::string cur;
         for (char c : s)
@@ -111,7 +111,7 @@ std::string replace_string(std::string s, const std::string& what, const std::st
 {
     if (what.empty())
         return s;
-    std::string hay = nocase ? pb::lcase(s) : s;
+    std::string hay    = nocase ? pb::lcase(s) : s;
     std::string needle = nocase ? pb::lcase(what) : what;
     std::string out;
     size_t pos = 0;
@@ -138,12 +138,12 @@ std::string yes_no_attr(const XmlNode& n, const char* a)
 // ================================================================ preferences
 void reset_key_bindings()
 {
-    key_binding[ACTION_TEST] = {"test", pb::K_A + ('T' - 'A')};
+    key_binding[ACTION_TEST]   = {"test", pb::K_A + ('T' - 'A')};
     key_binding[ACTION_ESCAPE] = {"escape", pb::K_ESCAPE};
-    key_binding[ACTION_UP] = {"move up", pb::K_UP};
-    key_binding[ACTION_DOWN] = {"move down", pb::K_DOWN};
-    key_binding[ACTION_LEFT] = {"move left", pb::K_LEFT};
-    key_binding[ACTION_RIGHT] = {"move right", pb::K_RIGHT};
+    key_binding[ACTION_UP]     = {"move up", pb::K_UP};
+    key_binding[ACTION_DOWN]   = {"move down", pb::K_DOWN};
+    key_binding[ACTION_LEFT]   = {"move left", pb::K_LEFT};
+    key_binding[ACTION_RIGHT]  = {"move right", pb::K_RIGHT};
 }
 
 void load_preferences()
@@ -155,6 +155,7 @@ void load_preferences()
     std::string path = P().writeRoot() + "/config/preferences.xml";
     if (!pb::fileExists(path))
         path = res_path("config/preferences.xml");
+    P().setControllerVisible(preferences.touch_controller != 0);
     if (!d.load(path))
         return;
     for (auto& a : d.root->attrs)
@@ -169,15 +170,20 @@ void load_preferences()
             preferences.fade_effect = a.second == "yes";
         else if (a.first == "language")
             preferences.language = a.second;
-        else if (a.first == "stack_items")
-            preferences.stack_items = a.second == "yes";
+        else if (a.first == "music")
+            preferences.music = a.second != "no";
+        else if (a.first == "sfx")
+            preferences.sfx = a.second != "no";
+        else if (a.first == "touch_controller")
+            preferences.touch_controller = a.second == "yes";
     }
+    P().setControllerVisible(preferences.touch_controller != 0);
 }
 
 void save_preferences()
 {
     XmlDoc d;
-    d.root = std::make_unique<XmlNode>();
+    d.root       = std::make_unique<XmlNode>();
     d.root->name = "Lost_Labyrinth_Preferences";
     d.root->set("Lost_Labyrinth_version", version_number);
     d.root->set("fullscreen", preferences.fullscreen ? "yes" : "no");
@@ -185,7 +191,9 @@ void save_preferences()
     d.root->set("DDD_effects", preferences.DDD_effects ? "yes" : "no");
     d.root->set("fade_effect", preferences.fade_effect ? "yes" : "no");
     d.root->set("language", preferences.language);
-    d.root->set("stack_items", preferences.stack_items ? "yes" : "no");
+    d.root->set("music", preferences.music ? "yes" : "no");
+    d.root->set("sfx", preferences.sfx ? "yes" : "no");
+    d.root->set("touch_controller", preferences.touch_controller ? "yes" : "no");
     d.save(P().writeRoot() + "/config/preferences.xml");
 }
 
@@ -216,11 +224,53 @@ void load_sound()
     for (auto& n : P().resourceNames())
         if (n.compare(0, 6, "sound/") == 0 && n.size() > 10 && n.compare(n.size() - 4, 4, ".ogg") == 0)
             g_sounds.insert(n.substr(6, n.size() - 10));
+    // background music: the first music/*.ogg listed in manifest.txt
+    for (auto& n : P().resourceNames())
+        if (n.compare(0, 6, "music/") == 0 && n.size() > 10 && n.compare(n.size() - 4, 4, ".ogg") == 0)
+        {
+            g_music_track = n;
+            break;
+        }
+    update_music();
+}
+
+void update_music()
+{
+    P().setMusic(preferences.music && !g_music_track.empty() ? g_music_track : std::string());
+}
+
+std::vector<std::string> available_languages()
+{
+    std::vector<std::string> langs;
+    XmlDoc d;
+    if (d.load(res_path("data/messages.xml")))
+        for (auto& m : d.root->children)
+            for (auto& t : m->children)
+            {
+                std::string l = t->attrOr("language");
+                if (!l.empty() && std::find(langs.begin(), langs.end(), l) == langs.end())
+                    langs.push_back(l);
+            }
+    if (langs.empty())
+        langs.push_back(preferences.language);
+    return langs;
+}
+
+void apply_language()
+{
+    // same order as init_resources(); inventories only store item ids, so a running game keeps working
+    load_message_list();
+    load_abilities_db();
+    load_monster_db();
+    load_power_db();
+    load_item_db();
+    ability_db_resolve_names();
+    item_db_resolve_names();
 }
 
 void play_sound(const std::string& name)
 {
-    if (name.empty() || !g_sounds.count(name))
+    if (name.empty() || !g_sounds.count(name) || !preferences.sfx)
         return;
     P().playSound("sound/" + name + ".ogg", 0.5f);
 }
@@ -306,7 +356,7 @@ void load_tile_type_definition(tileset_struct& ts)
         }
         if (id < 0 || id >= MAX_NUMBER_OF_TILE_TYPES)
             continue;
-        t.in_use = 1;
+        t.in_use    = 1;
         int mod_idx = 0;
         for (auto& c : n->children)
         {
@@ -350,7 +400,8 @@ void load_tile_type_definition(tileset_struct& ts)
                     else if (k == "turn_ends")
                         m.turn_ends = v == "yes";
                 }
-                if ((m.attribute > 0 || !m.attribute_name.empty()) && mod_idx < MAX_NUMBER_OF_ATTRIBUTES_MODIFIED_BY_TILE)
+                if ((m.attribute > 0 || !m.attribute_name.empty()) &&
+                    mod_idx < MAX_NUMBER_OF_ATTRIBUTES_MODIFIED_BY_TILE)
                     t.modify_attribute[mod_idx++] = m;
             }
         }
@@ -364,9 +415,9 @@ void load_tileset(tileset_struct& ts)
     std::string rel = "tilesets/" + file_part(ts.image_filename);
     if (pb::fileSize(res_path(rel)) < 0)
         error_message("load_tileset: cannot find tileset image file " + rel);
-    ts.sheet = P().loadSheet(rel);
+    ts.sheet   = P().loadSheet(rel);
     ts.columns = P().sheet(ts.sheet).w / 32;
-    ts.rows = P().sheet(ts.sheet).h / 32;
+    ts.rows    = P().sheet(ts.sheet).h / 32;
     load_tile_type_definition(ts);
 }
 
@@ -424,27 +475,27 @@ void set_map_portal(map_struct& m, int x, int y, const std::string& file, int tx
 {
     if (!in_map(x, y))
         return;
-    auto& f = fld(m, x, y);
+    auto& f          = fld(m, x, y);
     f.portal_mapfile = file;
-    f.portal_x = tx;
-    f.portal_y = ty;
+    f.portal_x       = tx;
+    f.portal_y       = ty;
 }
 
 void set_map_message(map_struct& m, int x, int y, const std::string& l1, const std::string& l2, int tile)
 {
     if (!in_map(x, y))
         return;
-    auto& f = fld(m, x, y);
+    auto& f         = fld(m, x, y);
     f.message_line1 = l1;
     f.message_line2 = l2;
-    f.message_tile = tile;
+    f.message_tile  = tile;
 }
 
 void set_map_event(map_struct& m, int x, int y, const std::string& ev, int xp)
 {
     if (!in_map(x, y))
         return;
-    fld(m, x, y).event = ev;
+    fld(m, x, y).event    = ev;
     fld(m, x, y).event_xp = xp;
 }
 
@@ -577,8 +628,8 @@ int field_is_blocked(const map_struct& m, int x, int y)
 
 int field_is_blocked_for_monster(const map_struct& m, int x, int y, int monster_type)
 {
-    int rc = 0;
-    int t = read_map_tile_type(m, x, y);
+    int rc         = 0;
+    int t          = read_map_tile_type(m, x, y);
     const auto& tt = m.tileset.tile_type_db[t];
     const auto& mt = monster_type_db[monster_type];
     if (tt.solid == 1 && mt.flying == 0)
@@ -632,7 +683,7 @@ int most_used_tile(const map_struct& m)
         if (cnt[i] > best)
         {
             best = cnt[i];
-            rc = i;
+            rc   = i;
         }
     return rc;
 }
@@ -643,9 +694,9 @@ int add_map_event(const std::string& ev, int triggered, int xp)
         if (e.name == ev)
             return 0;
     map_event_struct e;
-    e.name = ev;
+    e.name      = ev;
     e.triggered = triggered;
-    e.xp = xp;
+    e.xp        = xp;
     map_event.push_back(e);
     return 1;
 }
@@ -697,14 +748,14 @@ void trigger_map_transformation(map_struct& m, const std::string& ev)
 
 int trigger_map_event(map_struct& m, int x, int y)
 {
-    int rc = 0;
+    int rc         = 0;
     std::string ev = read_map_event(m, x, y);
     if (!ev.empty())
         for (auto& e : map_event)
             if (e.name == ev && e.triggered != 1)
             {
                 e.triggered = 1;
-                rc = 1;
+                rc          = 1;
             }
     if (rc == 1)
     {
@@ -730,7 +781,7 @@ void reset_map(map_struct& m)
         f = mapfield_struct{};
     m.tile_outside_map = m.default_tile = m.background_tile = 0;
     m.spawn_monster_level = m.spawn_monster_chance = 0;
-    m.visited = 0;
+    m.visited                                      = 0;
 }
 
 // ================================================================ load / save
@@ -900,12 +951,12 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
         else if (n->name == "dungeon")
         {
             dungeon_struct nd;
-            nd.xpos = nd.ypos = -1;
+            nd.xpos = nd.ypos    = -1;
             nd.entrance_to_level = 1;
-            nd.difficulty_level = 1;
-            nd.default_tile = 1;
-            nd.background_tile = 4;
-            nd.tile_outside_map = 1;
+            nd.difficulty_level  = 1;
+            nd.default_tile      = 1;
+            nd.background_tile   = 4;
+            nd.tile_outside_map  = 1;
             for (auto& a : n->attrs)
             {
                 const std::string& k = a.first;
@@ -969,9 +1020,9 @@ void save_map(map_struct& m, const std::string& path)
 {
     m.default_tile = most_used_tile(m);
     XmlDoc d;
-    d.root = std::make_unique<XmlNode>();
+    d.root      = std::make_unique<XmlNode>();
     XmlNode* mn = d.root.get();
-    mn->name = "map";
+    mn->name    = "map";
     mn->set("Lost_Labyrinth_version", version_number);
     mn->set("name", m.name);
     mn->set("filename", file_part(path));
@@ -988,7 +1039,7 @@ void save_map(map_struct& m, const std::string& path)
     for (int y = 0; y < MAP_DIMENSION_Y; ++y)
         for (int x = 0; x < MAP_DIMENSION_X; ++x)
         {
-            int tile = read_map_tile_type(m, x, y);
+            int tile       = read_map_tile_type(m, x, y);
             std::string pf = read_map_portal_mapfilename(m, x, y);
             std::string l1 = read_map_message_line1(m, x, y), l2 = read_map_message_line2(m, x, y);
             std::string ev = read_map_event(m, x, y), pu = read_map_power_used(m, x, y);
@@ -1166,19 +1217,19 @@ void create_dungeon_level(map_struct& m, const dungeon_struct& d)
     std::string new_map_filename = d.map_filename + "_" + str(d.entrance_to_level) + ".xml";
     reset_map(current_map);
     fill_map(current_map, d.default_tile);
-    m.name = d.name + " " + message_list[MESSAGE_LEVEL] + " " + str(d.entrance_to_level);
-    m.filename = new_map_filename;
+    m.name                        = d.name + " " + message_list[MESSAGE_LEVEL] + " " + str(d.entrance_to_level);
+    m.filename                    = new_map_filename;
     m.tileset.definition_filename = "tiles_standard.xml";
-    m.tileset.image_filename = "tiles_standard.png";
-    m.default_tile = d.default_tile;
-    m.background_tile = d.background_tile;
-    m.tile_outside_map = d.tile_outside_map;
-    m.lighting = d.lighting;
+    m.tileset.image_filename      = "tiles_standard.png";
+    m.default_tile                = d.default_tile;
+    m.background_tile             = d.background_tile;
+    m.tile_outside_map            = d.tile_outside_map;
+    m.lighting                    = d.lighting;
     load_tileset(m.tileset);
 
     dungeon_tunnel_struct tn;
     tn.start_xpos = tn.start_ypos = 1;
-    tn.length = 0;
+    tn.length                     = 0;
     dig_tunnel(m, d, tn);
     set_map_portal(m, tn.start_xpos, tn.start_ypos, current_character.map_filename, current_character.xpos,
                    current_character.ypos);
@@ -1187,20 +1238,20 @@ void create_dungeon_level(map_struct& m, const dungeon_struct& d)
     if (d.entrance_to_level < d.number_of_levels)
     {
         set_map_tile_type(m, tn.end_xpos, tn.end_ypos, 2);
-        dungeon_struct nd = d;
-        nd.xpos = tn.end_xpos;
-        nd.ypos = tn.end_ypos;
+        dungeon_struct nd    = d;
+        nd.xpos              = tn.end_xpos;
+        nd.ypos              = tn.end_ypos;
         nd.entrance_to_level = d.entrance_to_level + 1;
         dungeon_on_map.push_back(nd);
     }
     else
     {
         item_on_map_struct it;
-        it.xpos = tn.end_xpos;
-        it.ypos = tn.end_ypos;
-        it.type = d.main_treasure > 0 ? d.main_treasure : random_item_type(d.difficulty_level * 1000, "", 1);
+        it.xpos   = tn.end_xpos;
+        it.ypos   = tn.end_ypos;
+        it.type   = d.main_treasure > 0 ? d.main_treasure : random_item_type(d.difficulty_level * 1000, "", 1);
         it.amount = 1;
-        it.fuel = item_db[it.type].fuel;
+        it.fuel   = item_db[it.type].fuel;
         if (item_db[it.type].artefact == 1)
             it.magic_bonus = magic_bonus();
         item_on_map.push_back(it);
@@ -1256,20 +1307,25 @@ void create_dungeon_level(map_struct& m, const dungeon_struct& d)
                 {
                     tn.start_xpos = x;
                     tn.start_ypos = y;
-                    tn.length = 0;
+                    tn.length     = 0;
                     dig_tunnel(m, d, tn);
                     int rarity = d.entrance_to_level + d.difficulty_level * 10;
                     switch (rnd(3))
                     {
-                    case 0: set_map_tile_type(m, tn.end_xpos, tn.end_ypos, 9); break;
-                    case 1: add_random_item(tn.end_xpos, tn.end_ypos, rarity); break;
+                    case 0:
+                        set_map_tile_type(m, tn.end_xpos, tn.end_ypos, 9);
+                        break;
+                    case 1:
+                        add_random_item(tn.end_xpos, tn.end_ypos, rarity);
+                        break;
                     case 2:
                         set_map_tile_type(m, tn.end_xpos, tn.end_ypos, 6);
                         add_random_item(tn.end_xpos, tn.end_ypos, rarity);
                         add_random_item(tn.end_xpos, tn.end_ypos, rarity);
                         add_random_item(tn.end_xpos, tn.end_ypos, rarity);
                         break;
-                    default: break;
+                    default:
+                        break;
                     }
                     set_map_tile_type(m, tn.end_xpos, tn.end_ypos, 9);
                 }
@@ -1322,14 +1378,14 @@ void enter_portal()
     fade_map_screen_out(current_map);
     save_map(current_map, save_path(file_part(current_map.filename)));
     std::string nf = read_map_portal_mapfilename(current_map, current_character.xpos, current_character.ypos);
-    int tx = read_map_portal_target_x(current_map, current_character.xpos, current_character.ypos);
-    int ty = read_map_portal_target_y(current_map, current_character.xpos, current_character.ypos);
+    int tx         = read_map_portal_target_x(current_map, current_character.xpos, current_character.ypos);
+    int ty         = read_map_portal_target_y(current_map, current_character.xpos, current_character.ypos);
     if (pb::fileSize(save_path(file_part(nf))) > 0)
         load_map(current_map, save_path(file_part(nf)));
     else
         load_map(current_map, res_path("maps/" + file_part(nf)));
-    current_character.xpos = tx;
-    current_character.ypos = ty;
+    current_character.xpos         = tx;
+    current_character.ypos         = ty;
     current_character.map_filename = file_part(nf);
     if (current_map.visited != 1)
         current_map.visited = 1;
@@ -1338,19 +1394,19 @@ void enter_portal()
 
 int enter_field()
 {
-    int rc = 0;
+    int rc   = 0;
     int xpos = current_character.xpos, ypos = current_character.ypos;
-    int tile_type = read_map_tile_type(current_map, xpos, ypos);
-    const auto& tt = current_map.tileset.tile_type_db[tile_type];
-    std::string message_line1 = tt.message, message_line2;
+    int tile_type               = read_map_tile_type(current_map, xpos, ypos);
+    const auto& tt              = current_map.tileset.tile_type_db[tile_type];
+    std::string message_line1   = tt.message, message_line2;
     std::string animation_enter = tt.animation_enter, sound = tt.sound;
     int remove_after_entering = tt.remove_after_entering;
     int effect_triggered = 0, negative_amount = 0, amount = 0;
     for (int i = 0; i < MAX_NUMBER_OF_ATTRIBUTES_MODIFIED_BY_TILE; ++i)
     {
         const auto& ma = tt.modify_attribute[i];
-        int ability = ma.attribute;
-        amount = ma.amount;
+        int ability    = ma.attribute;
+        amount         = ma.amount;
         if (read_map_hidden(current_map, xpos, ypos) == 0 || ma.trigger_hidden == 1)
         {
             if (ma.turn_ends == 1)
@@ -1372,7 +1428,7 @@ int enter_field()
                     else
                         amount = imax(0, amount - cur);
                 }
-                amount = modify_attribute(ability, amount);
+                amount        = modify_attribute(ability, amount);
                 message_line2 = ability_db[ability].name_display;
                 if (negative_amount)
                     message_line2 += " - " + str(std::abs(amount));
@@ -1416,7 +1472,7 @@ int enter_field()
 
 void enter_dungeon()
 {
-    int tile_type = read_map_tile_type(current_map, current_character.xpos, current_character.ypos);
+    int tile_type      = read_map_tile_type(current_map, current_character.xpos, current_character.ypos);
     dungeon_struct* dg = nullptr;
     for (auto& d : dungeon_on_map)
         if (d.xpos == current_character.xpos && d.ypos == current_character.ypos)
@@ -1424,8 +1480,8 @@ void enter_dungeon()
     if (!dg)
         return;
     dungeon_struct dcopy = *dg;  // the list is reset when the new level is loaded
-    std::string text = replace_string(message_list[MESSAGE_ENTER_DUNGEON], "[dungeon_name]", dcopy.name);
-    text = replace_string(text, "[dungeon_level]", str(dcopy.entrance_to_level));
+    std::string text     = replace_string(message_list[MESSAGE_ENTER_DUNGEON], "[dungeon_name]", dcopy.name);
+    text                 = replace_string(text, "[dungeon_level]", str(dcopy.entrance_to_level));
     message(text, "", 0xffffff, tile_type, 0);
     fade_map_screen_out(current_map);
     save_map(current_map, save_path(file_part(current_map.filename)));
@@ -1438,15 +1494,15 @@ void enter_dungeon()
             experience();
         create_dungeon_level(current_map, dcopy);
     }
-    current_character.xpos = 1;
-    current_character.ypos = 1;
+    current_character.xpos         = 1;
+    current_character.ypos         = 1;
     current_character.map_filename = nf;
     fade_map_screen_in(current_map);
 }
 
 int current_light_radius()
 {
-    int rc = current_map.lighting;
+    int rc    = current_map.lighting;
     int blind = 0;
     for (int i = 1; i < MAX_NUMBER_OF_ABILITIES; ++i)
         if (ability_db[i].lightradius > 0)

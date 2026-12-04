@@ -1,6 +1,8 @@
 // powers.pb
 #include "game/Game.h"
 
+#include <vector>
+
 #include <cstdlib>
 
 namespace ll
@@ -554,7 +556,17 @@ void use_power_effect(int id)
 }
 
 // ================================================================ selection screen
-static void use_power_screen(power_selection_struct& ps)
+// powers the character can use, in grid order
+static std::vector<int> available_power_ids()
+{
+    std::vector<int> ids;
+    for (int i = 1; i < MAX_NUMBER_OF_POWERS - 1; ++i)
+        if (power_available(i))
+            ids.push_back(i);
+    return ids;
+}
+
+static void use_power_screen(power_selection_struct& ps, int row_offset)
 {
     auto& p = P();
     p.clearScreen(0);
@@ -612,31 +624,42 @@ static void use_power_screen(power_selection_struct& ps)
         p.setFont(pb::FONT_SMALL);
         wrap_text(434, y, pw.description, 640 - 434, 12);
     }
-    int power_idx = 1;
+    // 6x6 grid of the available powers, scrolled by row_offset (like the inventory)
+    const std::vector<int> ids = available_power_ids();
     ps.selected_power_id = 0;
-    int cols = tile_columns[SPRITE_POWERS];
-    for (int y = 0; y <= 5; ++y)
-        for (int x = 0; x <= 5; ++x)
+    const int cols = imax(1, tile_columns[SPRITE_POWERS]);
+    for (int y = 0; y < 6; ++y)
+        for (int x = 0; x < 6; ++x)
         {
+            const int idx = (row_offset + y) * 6 + x;
+            const float px = 434.f + x * 32, py = 32.f + y * 32;
             int tx = 0, ty = 0;
-            bool found = false;
-            while (!found && power_idx < MAX_NUMBER_OF_POWERS - 1)
+            if (idx < (int)ids.size())
             {
-                if (power_available(power_idx))
-                {
-                    int tile = power_db[power_idx].tile;
-                    ty = tile / cols;
-                    tx = tile - ty * cols;
-                    found = true;
-                    if (ps.cursor.x == x && ps.cursor.y == y)
-                        ps.selected_power_id = power_idx;
-                }
-                ++power_idx;
+                const int tile = power_db[ids[(size_t)idx]].tile;
+                ty = tile / cols;
+                tx = tile - ty * cols;
+                if (ps.cursor.x == x && ps.cursor.y == y)
+                    ps.selected_power_id = ids[(size_t)idx];
             }
-            p.blit(sheets[SPRITE_POWERS], tx * 32, ty * 32, 32, 32, 434.f + x * 32, 32.f + y * 32, 255, true);
+            p.blit(sheets[SPRITE_POWERS], tx * 32, ty * 32, 32, 32, px, py, 255, true);
             if (ps.cursor.x == x && ps.cursor.y == y)
-                p.blit(sheets[SPRITE_CURSOR], ps.cursor.frame * 32, 0, 32, 32, 434.f + x * 32, 32.f + y * 32);
+                p.blit(sheets[SPRITE_CURSOR], ps.cursor.frame * 32, 0, 32, 32, px, py);
         }
+    if (ids.size() > 36)  // scroll bar, same look as in the inventory
+    {
+        p.box(626, 32, 14, 192, 0x777777);
+        p.box(627, 33, 12, 190, 0);
+        const int total_rows = ((int)ids.size() + 5) / 6;
+        const int row_px = (6 * 32) / total_rows;
+        const int bar_y = 34 + row_offset * row_px, bar_h = row_px * 6 - 1;
+        p.box(628, (float)bar_y, 10, (float)bar_h, 0x777777);
+        p.line(628, (float)bar_y, 637, (float)bar_y, 0xdddddd);
+        p.line(628, (float)bar_y, 628, (float)(bar_y + bar_h), 0xdddddd);
+        p.line(637, bar_y + 1.f, 637, (float)(bar_y + bar_h), 0x222222);
+        p.line(629, (float)(bar_y + bar_h), 637, (float)(bar_y + bar_h), 0x222222);
+    }
+    draw_exit_button();
 }
 
 int use_power()
@@ -646,16 +669,46 @@ int use_power()
     reset_cursor(ps.cursor);
     ps.cursor.x = ps.cursor.y = 0;
     bool key_lock = true, leave = false, esc = false;
+    // wait until no key is held any more (keys still down from opening this screen). Not "until a key is
+    // released": opened by mouse/touch (circle menu) no key is involved and the screen would hang here.
     do
     {
         p.examineKeyboard();
-        if (p.keyReleased(pb::K_ALL))
+        if (!p.keyPushed(pb::K_ALL))
             key_lock = false;
-        p.delayMs(5);
+        else
+            p.delayMs(5);
     } while (key_lock);
+    p.takeClick();
+    int row_offset = 0;
+    // start on the power used last time (if it is still available)
+    {
+        const std::vector<int> ids = available_power_ids();
+        for (int i = 0; i < (int)ids.size(); ++i)
+            if (ids[(size_t)i] == current_character.last_used_power_id)
+            {
+                const int row = i / 6;
+                row_offset    = imax(0, row - 5);
+                ps.cursor.x   = i % 6;
+                ps.cursor.y   = row - row_offset;
+            }
+    }
+    int mouse_x = p.mouseX(), mouse_y = p.mouseY();
+    bool touch_active = false, touch_dragged = false;
+    int touch_origin_x = 0, touch_origin_y = 0, touch_drag_y = 0;
+    auto cell_at = [](int x, int y, int& cx, int& cy) {
+        if (x < 434 || x >= 434 + 6 * 32 || y < 32 || y >= 32 + 6 * 32)
+            return false;
+        cx = (x - 434) / 32;
+        cy = (y - 32) / 32;
+        return true;
+    };
+    use_power_screen(ps, row_offset);  // sets ps.selected_power_id for the start cursor
     while (!leave)
     {
         p.examineKeyboard();
+        const int number_of_powers = (int)available_power_ids().size();
+        const int max_row_offset = imax(0, (number_of_powers + 5) / 6 - 6);
         if (p.keyReleased(pb::K_ESCAPE))
         {
             leave = true;
@@ -671,25 +724,113 @@ int use_power()
             ++ps.cursor.x;
             key_lock = true;
         }
-        if (p.keyPushed(pb::K_UP) && !key_lock && ps.cursor.y > 0)
+        if (p.keyPushed(pb::K_UP) && !key_lock)
         {
-            --ps.cursor.y;
+            if (ps.cursor.y > 0)
+                --ps.cursor.y;
+            else if (row_offset > 0)
+                --row_offset;
             key_lock = true;
         }
-        if (p.keyPushed(pb::K_DOWN) && !key_lock && ps.cursor.y < 5)
+        if (p.keyPushed(pb::K_DOWN) && !key_lock)
         {
-            ++ps.cursor.y;
+            if (ps.cursor.y < 5)
+                ++ps.cursor.y;
+            else if (row_offset < max_row_offset)
+                ++row_offset;
             key_lock = true;
         }
         if (p.keyReleased(pb::K_RETURN))
             leave = true;
+        // ---- mouse / touch: hover moves the cursor, click (touch: second tap) on the cursor cell uses the
+        // power, dragging the grid / mouse wheel / tapping the scroll bar scrolls the rows
+        {
+            const int mx = p.mouseX(), my = p.mouseY();
+            const bool down = p.mouseLeft();
+            const bool pressed = p.takeClick();
+            const bool moved = mx != mouse_x || my != mouse_y;
+            mouse_x = mx;
+            mouse_y = my;
+            int cx = 0, cy = 0;
+            if (moved && !down && cell_at(mx, my, cx, cy))
+            {
+                ps.cursor.x = cx;
+                ps.cursor.y = cy;
+            }
+            if (pressed)
+            {
+                touch_active = true;
+                touch_dragged = false;
+                touch_origin_x = mx;
+                touch_origin_y = touch_drag_y = my;
+            }
+            if (touch_active && down && cell_at(touch_origin_x, touch_origin_y, cx, cy))
+            {
+                const int dy = my - touch_drag_y;
+                if (dy <= -32 && row_offset < max_row_offset)
+                {
+                    ++row_offset;
+                    touch_drag_y -= 32;
+                }
+                else if (dy >= 32 && row_offset > 0)
+                {
+                    --row_offset;
+                    touch_drag_y += 32;
+                }
+                if (my - touch_origin_y > 12 || touch_origin_y - my > 12)
+                    touch_dragged = true;
+            }
+            if (touch_active && !down)  // released: a tap unless it was a drag
+            {
+                touch_active = false;
+                const int tx = touch_origin_x, ty = touch_origin_y;
+                if (!touch_dragged && exit_button_hit(tx, ty))
+                {
+                    leave = true;  // close button = Esc
+                    esc = true;
+                }
+                else if (!touch_dragged)
+                {
+                    if (cell_at(tx, ty, cx, cy))
+                    {
+                        if (cx == ps.cursor.x && cy == ps.cursor.y)
+                        {
+                            if (ps.selected_power_id > 0)  // tap on an empty cell does nothing
+                                leave = true;
+                        }
+                        else
+                        {
+                            ps.cursor.x = cx;
+                            ps.cursor.y = cy;
+                        }
+                    }
+                    else if (tx >= 626 && ty >= 32 && ty < 32 + 6 * 32 && number_of_powers > 36)
+                    {
+                        if (ty < 32 + 3 * 32)
+                            row_offset = imax(0, row_offset - 1);
+                        else
+                            row_offset = imin(max_row_offset, row_offset + 1);
+                    }
+                }
+            }
+            const int wheel = p.mouseWheel();
+            if (wheel < 0 && row_offset < max_row_offset)
+                ++row_offset;
+            else if (wheel > 0 && row_offset > 0)
+                --row_offset;
+        }
         if (p.keyReleased(pb::K_ALL))
             key_lock = false;
         blink_cursor(ps.cursor);
-        use_power_screen(ps);
-        p.flip();
+        if (!leave)
+        {
+            use_power_screen(ps, row_offset);
+            p.flip();
+        }
     }
     int id = ps.selected_power_id;
+    if (!esc && id > 0)
+        current_character.last_used_power_id = id;  // cursor starts here next time
     int rc = 0;
     if (!esc && id > 0)
     {

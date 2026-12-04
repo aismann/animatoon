@@ -6,7 +6,7 @@ data/items.xml
 data/messages.xml
 data/monster.xml
 data/powers.xml
-graphics/Silhouette.jpg
+graphics/body.png
 graphics/abilities.png
 graphics/blood.png
 graphics/characters.png

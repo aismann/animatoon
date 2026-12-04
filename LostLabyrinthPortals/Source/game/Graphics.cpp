@@ -1,6 +1,7 @@
 // graphics.pb and menu.pb
 #include "game/Game.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace ll
@@ -462,9 +463,38 @@ void cursor_select_field(cursor_struct& c, int range)
 {
     auto& p = P();
     bool leave = false, key_lock = true;
+    // mouse / touch: pointing at a field moves the cursor there, a click/tap on an allowed field
+    // picks it (like Return), a click/tap outside the map cancels (like Esc)
+    auto allowed = [range](int x, int y)
+    {
+        if (range == 1)
+            return x >= 5 && x <= 7 && y >= 5 && y <= 7;
+        return x >= 0 && x <= 12 && y >= 0 && y <= 12;
+    };
+    int last_mx = p.mouseX(), last_my = p.mouseY();
+    p.takeClick();
     while (!leave)
     {
         p.examineKeyboard();
+        {
+            const int mx = p.mouseX(), my = p.mouseY();
+            const bool pressed = p.takeClick();
+            const bool on_map = mx >= 0 && mx < 13 * 32 && my >= 0 && my < 13 * 32;
+            if ((pressed || mx != last_mx || my != last_my) && on_map && allowed(mx / 32, my / 32))
+            {
+                c.x = mx / 32;
+                c.y = my / 32;
+                if (pressed)
+                    leave = true;
+            }
+            else if (pressed && !on_map)
+            {
+                leave = true;
+                c.esc = 1;
+            }
+            last_mx = mx;
+            last_my = my;
+        }
         if (p.keyPushed(pb::K_UP) && !key_lock)
             if ((range > 1 && c.y > 0) || (range == 1 && c.y > 5))
             {
@@ -763,7 +793,319 @@ void display_menu(menu_struct& m)
     }
 }
 
-std::string main_menu()
+// ================================================================ settings / help / credits
+namespace
+{
+const uint32_t kMenuColor = rgb(255, 100, 0);
+const uint32_t kBlack     = rgb(0, 0, 1);  // 0 means "transparent" in this port
+
+bool point_in(int x, int y, int bx, int by, int bw, int bh)
+{
+    return x >= bx && x < bx + bw && y >= by && y < by + bh;
+}
+
+// a button in the style of the main menu: orange with bevel when selected, orange frame otherwise
+void draw_button(int x, int y, int w, int h, bool selected)
+{
+    auto& p = P();
+    p.box((float)x, (float)y, (float)w, (float)h, kMenuColor);
+    if (selected)
+    {
+        p.line((float)x, (float)y, (float)(x + w), (float)y, rgb(255, 200, 125));
+        p.line((float)x, (float)y, (float)x, (float)(y + h), rgb(255, 200, 125));
+        p.line((float)(x + w), y + 1.f, (float)(x + w), (float)(y + h), rgb(125, 75, 0));
+        p.line(x + 1.f, (float)(y + h), (float)(x + w), (float)(y + h), rgb(125, 75, 0));
+    }
+    else
+        p.box(x + 1.f, y + 1.f, w - 2.f, h - 2.f, kBlack);
+}
+
+// "Back" button at the bottom, below the on-screen controller's button row
+void back_button_rect(int& x, int& y, int& w, int& h)
+{
+    P().setFont(pb::FONT_DEFAULT);
+    w = (int)P().textWidth(message_list[MESSAGE_BACK]) + 48;
+    h = 26;
+    x = 320 - w / 2;
+    y = 442;
+}
+
+void draw_back_button(bool selected)
+{
+    int x, y, w, h;
+    back_button_rect(x, y, w, h);
+    draw_button(x, y, w, h, selected);
+    const std::string& t = message_list[MESSAGE_BACK];
+    P().text(320 - P().textWidth(t) / 2, y + 5.f, t, selected ? kBlack : kMenuColor);
+}
+
+// word wrap; '|' or a line break starts a new line, "||" gives an empty line
+std::vector<std::string> layout_text(const std::string& text, int width)
+{
+    std::vector<std::string> out;
+    auto wrap = [&](const std::string& para)
+    {
+        std::string line;
+        size_t i = 0;
+        while (i <= para.size())
+        {
+            size_t sp = para.find(' ', i);
+            if (sp == std::string::npos)
+                sp = para.size();
+            std::string word = para.substr(i, sp - i);
+            i                = sp + 1;
+            if (word.empty())
+                continue;
+            std::string cand = line.empty() ? word : line + " " + word;
+            if (!line.empty() && P().textWidth(cand) > width)
+            {
+                out.push_back(line);
+                line = word;
+            }
+            else
+                line = cand;
+        }
+        out.push_back(line);
+    };
+    size_t start = 0;
+    for (size_t i = 0; i <= text.size(); ++i)
+        if (i == text.size() || text[i] == '|' || text[i] == '\n')
+        {
+            std::string para = text.substr(start, i - start);
+            para.erase(std::remove(para.begin(), para.end(), '\r'), para.end());
+            para.erase(std::remove(para.begin(), para.end(), '\t'), para.end());
+            wrap(pb::trim(para));
+            start = i + 1;
+        }
+    while (!out.empty() && out.front().empty())
+        out.erase(out.begin());
+    while (!out.empty() && out.back().empty())
+        out.pop_back();
+    return out;
+}
+
+// scrollable text page (help, credits). Lines starting with '#' are headings.
+// Keys: Up/Down/PgUp/PgDn scroll, Esc/Return/Backspace back. Mouse: wheel scrolls, drag scrolls, click "Back".
+// Touch: swipe scrolls, tap "Back".
+void text_screen(int title_msg, int text_msg)
+{
+    auto& p = P();
+    const int area_x = 40, area_y = 52, area_w = 556, area_h = 324;  // ends above the controller buttons
+    p.setFont(pb::FONT_DEFAULT);
+    std::vector<std::string> lines = layout_text(message_list[text_msg], area_w);
+    const int line_h  = 18;
+    const int visible = area_h / line_h;
+    const int max_top = imax(0, (int)lines.size() - visible);
+    int top = 0, drag_y = -1, drag_top = 0;
+    bool leave = false, key_lock = p.keyPushed(pb::K_ALL);  // the key that opened the page may still be held
+    p.takeClick();
+    p.mouseWheel();
+    while (!leave)
+    {
+        p.examineKeyboard();
+        int mx = p.mouseX(), my = p.mouseY();
+        int bx, by, bw, bh;
+        back_button_rect(bx, by, bw, bh);
+        bool over_back = point_in(mx, my, bx, by, bw, bh);
+
+        if (p.keyReleased(pb::K_ESCAPE))
+            leave = true;
+        if (!key_lock)
+        {
+            if (p.keyPushed(pb::K_RETURN) || p.keyPushed(pb::K_BACKSPACE) || p.keyPushed(pb::K_SPACE))
+                leave = true;
+            else if (p.keyPushed(pb::K_UP))
+                top -= 1, key_lock = true;
+            else if (p.keyPushed(pb::K_DOWN))
+                top += 1, key_lock = true;
+            else if (p.keyPushed(pb::K_PAGE_UP) || p.keyPushed(pb::K_LEFT))
+                top -= visible - 1, key_lock = true;
+            else if (p.keyPushed(pb::K_PAGE_DOWN) || p.keyPushed(pb::K_RIGHT))
+                top += visible - 1, key_lock = true;
+        }
+        if (p.keyReleased(pb::K_ALL))
+            key_lock = false;
+
+        int wheel = p.mouseWheel();
+        if (wheel > 0)
+            top -= 3;
+        else if (wheel < 0)
+            top += 3;
+
+        bool clicked = p.takeClick();
+        if (clicked && over_back)
+            leave = true;
+        // drag / swipe inside the text area
+        if (p.mouseLeft() && !over_back)
+        {
+            if (drag_y < 0)
+            {
+                if (clicked)
+                {
+                    drag_y   = my;
+                    drag_top = top;
+                }
+            }
+            else
+                top = drag_top + (drag_y - my) / line_h;
+        }
+        else
+            drag_y = -1;
+        top = imax(0, imin(top, max_top));
+
+        draw_standard_frame(message_list[title_msg]);
+        p.setFont(pb::FONT_DEFAULT);
+        for (int i = 0; i < visible && top + i < (int)lines.size(); ++i)
+        {
+            const std::string& l = lines[top + i];
+            if (!l.empty() && l[0] == '#')
+                p.text((float)area_x, (float)(area_y + i * line_h), pb::trim(l.substr(1)), kMenuColor);
+            else
+                p.text((float)area_x, (float)(area_y + i * line_h), l, rgb(255, 255, 255));
+        }
+        if (max_top > 0)
+        {
+            // scroll bar
+            int bar_h = imax(20, area_h * visible / (int)lines.size());
+            int bar_y = area_y + (area_h - bar_h) * top / max_top;
+            p.box(606, (float)area_y, 4, (float)area_h, rgb(60, 30, 0));
+            p.box(606, (float)bar_y, 4, (float)bar_h, kMenuColor);
+            p.setFont(pb::FONT_SMALL);
+            const std::string& hint = message_list[MESSAGE_TEXT_SCREEN_HINT];
+            p.text(320 - p.textWidth(hint) / 2, 382, hint, rgb(160, 160, 160));
+            p.setFont(pb::FONT_DEFAULT);
+        }
+        draw_back_button(over_back);
+        p.flip();
+    }
+}
+
+// Music on/off, sound effects on/off, language. Changes are saved at once.
+// Keys: Up/Down select, Left/Right/Return/Space change, Esc back. Mouse/touch: click or tap a row to change it.
+void settings_screen()
+{
+    auto& p = P();
+    const std::vector<std::string> langs = available_languages();
+    enum { ROW_MUSIC, ROW_SFX, ROW_LANGUAGE, ROW_CONTROLLER, ROW_BACK, ROW_COUNT };
+    const int row_x = 140, row_w = 360, row_h = 34, row_y0 = 100, row_step = 50;
+    int selected = 0, last_mx = -1, last_my = -1;
+    bool leave = false, key_lock = p.keyPushed(pb::K_ALL);
+
+    auto row_rect = [&](int r, int& x, int& y, int& w, int& h)
+    {
+        if (r == ROW_BACK)
+            return back_button_rect(x, y, w, h);
+        x = row_x, y = row_y0 + r * row_step, w = row_w, h = row_h;
+    };
+    auto change = [&](int row, int dir)
+    {
+        switch (row)
+        {
+        case ROW_MUSIC:
+            preferences.music = !preferences.music;
+            update_music();
+            break;
+        case ROW_SFX:
+            preferences.sfx = !preferences.sfx;
+            play_sound("ding");  // only audible when switched on
+            break;
+        case ROW_LANGUAGE:
+        {
+            int n = (int)langs.size(), cur = 0;
+            for (int i = 0; i < n; ++i)
+                if (langs[i] == preferences.language)
+                    cur = i;
+            std::string next = langs[(cur + dir + n) % n];
+            if (next == preferences.language)
+                return;
+            preferences.language = next;
+            apply_language();
+            break;
+        }
+        case ROW_CONTROLLER:
+            preferences.touch_controller = !preferences.touch_controller;
+            P().setControllerVisible(preferences.touch_controller != 0);
+            break;
+        default:
+            leave = true;
+            return;
+        }
+        save_preferences();
+    };
+
+    p.takeClick();
+    while (!leave)
+    {
+        p.examineKeyboard();
+        int mx = p.mouseX(), my = p.mouseY();
+        int hover = -1;
+        for (int r = 0; r < ROW_COUNT; ++r)
+        {
+            int x, y, w, h;
+            row_rect(r, x, y, w, h);
+            if (point_in(mx, my, x, y, w, h))
+                hover = r;
+        }
+        // hover selects only when the mouse moved, so a resting pointer doesn't fight the keys
+        if (hover >= 0 && (mx != last_mx || my != last_my))
+            selected = hover;
+        last_mx = mx, last_my = my;
+
+        if (p.takeClick() && hover >= 0)
+        {
+            selected = hover;
+            change(hover, +1);
+        }
+        if (p.keyReleased(pb::K_ESCAPE) || p.keyReleased(pb::K_BACKSPACE))
+            leave = true;
+        if (!key_lock)
+        {
+            if (p.keyPushed(pb::K_UP))
+                selected = (selected + ROW_COUNT - 1) % ROW_COUNT, key_lock = true;
+            else if (p.keyPushed(pb::K_DOWN))
+                selected = (selected + 1) % ROW_COUNT, key_lock = true;
+            else if (p.keyPushed(pb::K_LEFT) && selected != ROW_BACK)
+                change(selected, -1), key_lock = true;
+            else if (p.keyPushed(pb::K_RIGHT) && selected != ROW_BACK)
+                change(selected, +1), key_lock = true;
+            else if (p.keyPushed(pb::K_RETURN) || p.keyPushed(pb::K_SPACE))
+                change(selected, +1), key_lock = true;
+        }
+        if (p.keyReleased(pb::K_ALL))
+            key_lock = false;
+        if (leave)
+            break;
+
+        draw_standard_frame(message_list[MESSAGE_SETTINGS_TITLE]);
+        p.setFont(pb::FONT_DEFAULT);
+        auto on_off = [](int v) { return message_list[v ? MESSAGE_ON : MESSAGE_OFF]; };
+        const std::string labels[4] = {message_list[MESSAGE_SETTINGS_MUSIC], message_list[MESSAGE_SETTINGS_SFX],
+                                       message_list[MESSAGE_SETTINGS_LANGUAGE], message_list[MESSAGE_SETTINGS_CONTROLLER]};
+        const std::string values[4] = {on_off(preferences.music), on_off(preferences.sfx),
+                                       langs.size() > 1 ? "< " + preferences.language + " >" : preferences.language,
+                                       on_off(preferences.touch_controller)};
+        for (int r = 0; r < 4; ++r)
+        {
+            int x, y, w, h;
+            row_rect(r, x, y, w, h);
+            bool sel = r == selected;
+            draw_button(x, y, w, h, sel);
+            uint32_t c = sel ? kBlack : kMenuColor;
+            float ty = y + (h - 16) / 2.f;
+            p.text(x + 14.f, ty, labels[r], c);
+            p.text(x + w - 14.f - p.textWidth(values[r]), ty, values[r], c);
+        }
+        p.setFont(pb::FONT_SMALL);
+        const std::string& hint = message_list[MESSAGE_SETTINGS_HINT];
+        p.text(320 - p.textWidth(hint) / 2, row_y0 + 4 * row_step + 4.f, hint, rgb(160, 160, 160));
+        p.setFont(pb::FONT_DEFAULT);
+        draw_back_button(selected == ROW_BACK);
+        p.flip();
+    }
+}
+}  // namespace
+
+static std::string main_menu_once(int& remembered_entry)
 {
     auto& p = P();
     static menu_struct menu;
@@ -771,17 +1113,25 @@ std::string main_menu()
     if (pb::fileSize(save_path("character.xml")) > 0)
         add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_CONTINUE_GAME]);
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_NEW_GAME]);
+    add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_SETTINGS]);
+    add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_HELP]);
+    add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_CREDITS]);
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_EXIT]);
-    menu.color = rgb(255, 100, 0);
-    menu.padding = 6;
-    menu.x = 280;
-    menu.y = 250;
+    menu.color = kMenuColor;
+    // compact, so all six entries end above the on-screen controller's button row (y ~384)
+    menu.padding = 4;
+    menu.spacing = 2;
     menu.use_mouse = 1;
     menu.entry_highlight = 1;
     menu.entry_highlight_color1 = rgb(255, 200, 125);
     menu.entry_highlight_color2 = rgb(125, 75, 0);
+    menu_auto_set(menu);
+    menu.x = 320 - menu.width / 2;
+    menu.y = 194;
+    if (remembered_entry >= 0 && remembered_entry < menu.number_of_entries)
+        menu.selected_entry = remembered_entry;
 
-    bool leave = false, key_lock = false;
+    bool leave = false, key_lock = p.keyPushed(pb::K_ALL);  // a key held over from a sub screen must not trigger
     bool bg = sheets[SPRITE_BACKGROUND] >= 0;
     auto draw = [&]()
     {
@@ -832,12 +1182,70 @@ std::string main_menu()
         draw();
         p.flip();
     }
+    remembered_entry = menu.selected_entry;
     std::string chosen = menu.menu_entry[menu.selected_entry];
     if (chosen == message_list[MESSAGE_MENU_SPLASH_NEW_GAME])
         delete_savegame();
     else if (chosen == message_list[MESSAGE_MENU_SPLASH_EXIT])
         program_ends = 1;
     return chosen;
+}
+
+// returns only for "continue", "new game" and "exit"; settings, help and credits come back to the menu
+std::string main_menu()
+{
+    int entry = -1;
+    for (;;)
+    {
+        std::string chosen = main_menu_once(entry);
+        if (program_ends)
+            return chosen;
+        if (chosen == message_list[MESSAGE_MENU_SPLASH_SETTINGS])
+            settings_screen();
+        else if (chosen == message_list[MESSAGE_MENU_SPLASH_HELP])
+            text_screen(MESSAGE_HELP_TITLE, MESSAGE_HELP_TEXT);
+        else if (chosen == message_list[MESSAGE_MENU_SPLASH_CREDITS])
+            text_screen(MESSAGE_CREDITS_TITLE, MESSAGE_CREDITS_TEXT);
+        else
+            return chosen;
+    }
+}
+
+// ---------------------------------------------------------------- menu close button
+void draw_exit_button()
+{
+    auto& p = P();
+    const float x = EXIT_BUTTON_X, y = EXIT_BUTTON_Y, w = EXIT_BUTTON_W, h = EXIT_BUTTON_H;
+    p.box(x, y, w, h, rgb(255, 150, 0));
+    p.box(x + 1, y + 1, w - 2, h - 2, rgb(70, 25, 0));
+    p.line(x + 1, y + 1, x + w - 2, y + 1, rgb(255, 200, 125));
+    p.setFont(pb::FONT_VERDANA_BOLD);
+    p.text(x + (w - p.textWidth("X")) / 2, y + (h - p.textHeight("X")) / 2, "X", 0xffffff);
+}
+
+// "OK" button left of the close button (confirm without keyboard / controller)
+void draw_ok_button()
+{
+    auto& p = P();
+    const float x = OK_BUTTON_X, y = EXIT_BUTTON_Y, w = OK_BUTTON_W, h = EXIT_BUTTON_H;
+    p.box(x, y, w, h, rgb(255, 150, 0));
+    p.box(x + 1, y + 1, w - 2, h - 2, rgb(70, 25, 0));
+    p.line(x + 1, y + 1, x + w - 2, y + 1, rgb(255, 200, 125));
+    p.setFont(pb::FONT_VERDANA_BOLD);
+    p.text(x + (w - p.textWidth("OK")) / 2, y + (h - p.textHeight("OK")) / 2, "OK", 0xffffff);
+}
+
+bool ok_button_hit(int x, int y)
+{
+    const int grow = 6;
+    return x >= OK_BUTTON_X - grow && x < OK_BUTTON_X + OK_BUTTON_W && y >= 0 && y < EXIT_BUTTON_Y + EXIT_BUTTON_H + grow;
+}
+
+bool exit_button_hit(int x, int y)
+{
+    const int grow = 6;  // a bit larger than drawn, for fingers
+    return x >= EXIT_BUTTON_X - grow && x < EXIT_BUTTON_X + EXIT_BUTTON_W + grow && y >= 0 &&
+           y < EXIT_BUTTON_Y + EXIT_BUTTON_H + grow;
 }
 
 }  // namespace ll

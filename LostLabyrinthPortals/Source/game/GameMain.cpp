@@ -1,6 +1,9 @@
 // main.pb - the main game loop (runs on the game thread, uses blocking calls like the original)
 #include "game/Game.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace ll
 {
 
@@ -21,6 +24,182 @@ static void init_resources()
     load_item_db();
     ability_db_resolve_names();
     item_db_resolve_names();
+}
+
+// ================================================================ circle menu around the character
+// Opened by a click/tap on the character (or Tab). Shows the action keys in a ring around the
+// character; picking one returns its pb key, which the main loop treats like a pressed key.
+// Mouse: hover + click. Touch: tap. Keyboard: Left/Right/Up/Down select, Return picks,
+// Esc/Tab closes, or press the key letter directly. A click/tap outside the ring closes it.
+namespace
+{
+struct RadialEntry
+{
+    int key;
+    const char* label;
+    const char* name;
+};
+const RadialEntry kRadial[] = {
+    {pb::K_A + ('P' - 'A'), "P", "Pick up"},     {pb::K_A + ('I' - 'A'), "I", "Inventory"},
+    {pb::K_A + ('E' - 'A'), "E", "End turn"},    {pb::K_A + ('U' - 'A'), "U", "Use power"},
+    {pb::K_A + ('C' - 'A'), "C", "Character"}, /*  {pb::K_A, "A", "A key"},*/
+   /* {pb::K_SPACE, "Spc", "Space key"}, */          {pb::K_ESCAPE, "Esc", "Main menu"},
+    {pb::K_RETURN, "OK", "OK / continue"},
+};
+constexpr int kRadialCount   = (int)(sizeof(kRadial) / sizeof(kRadial[0]));
+constexpr float kRadialCx    = 6 * 32 + 16;  // character tile centre (screen coords, y down)
+constexpr float kRadialCy    = 6 * 32 + 16;
+constexpr float kRadialRing  = 92.f;         // distance of the buttons from the character
+constexpr float kRadialBtn   = 22.f;         // button radius
+
+void radial_pos(int i, float& x, float& y)
+{
+    const float a = -1.5707963f + i * (6.2831853f / kRadialCount);  // start at the top, clockwise
+    x             = kRadialCx + std::cos(a) * kRadialRing;
+    y             = kRadialCy + std::sin(a) * kRadialRing;
+}
+
+void fill_circle(float cx, float cy, float r, uint32_t color, int alpha)
+{
+    for (float yy = -r; yy < r; yy += 2.f)
+    {
+        float mid = yy + 1.f;
+        float w   = std::sqrt(std::max(0.f, r * r - mid * mid));
+        P().box(cx - w, cy + yy, 2.f * w, 2.f, color, alpha);
+    }
+}
+
+void ring_circle(float cx, float cy, float r, uint32_t color)
+{
+    constexpr int seg = 28;
+    for (int i = 0; i < seg; ++i)
+    {
+        float a0 = i * 6.2831853f / seg, a1 = (i + 1) * 6.2831853f / seg;
+        P().line(cx + std::cos(a0) * r, cy + std::sin(a0) * r, cx + std::cos(a1) * r, cy + std::sin(a1) * r, color);
+    }
+}
+
+int radial_hit(int mx, int my)
+{
+    for (int i = 0; i < kRadialCount; ++i)
+    {
+        float x, y;
+        radial_pos(i, x, y);
+        float dx = mx - x, dy = my - y;
+        if (dx * dx + dy * dy <= (kRadialBtn + 4) * (kRadialBtn + 4))
+            return i;
+    }
+    return -1;
+}
+
+void wait_all_keys_released()
+{
+    auto& p = P();
+    while (p.keyPushed(pb::K_ALL))
+    {
+        p.examineKeyboard();
+        p.delayMs(10);
+    }
+    p.examineKeyboard();  // drop the release events, they belong to the menu
+}
+}  // namespace
+
+static int radial_menu()
+{
+    auto& p      = P();
+    int selected = -1;  // keyboard/mouse highlight
+    int result   = 0;
+    bool key_lock = true;  // ignore keys still held from opening the menu
+    int last_mx = p.mouseX(), last_my = p.mouseY();
+    p.takeClick();  // the click that opened the menu
+
+    for (;;)
+    {
+        p.examineKeyboard();
+
+        // ---- mouse / touch
+        int mx = p.mouseX(), my = p.mouseY();
+        if (mx != last_mx || my != last_my)
+        {
+            int h = radial_hit(mx, my);
+            if (h >= 0)
+                selected = h;
+            last_mx = mx;
+            last_my = my;
+        }
+        if (p.takeClick())
+        {
+            int h = radial_hit(p.mouseX(), p.mouseY());
+            if (h >= 0)
+                result = kRadial[h].key;
+            break;  // a click outside the ring just closes the menu
+        }
+
+        // ---- keyboard
+        if (!key_lock)
+        {
+            bool done = false;
+            if (p.keyPushed(pb::K_RIGHT) || p.keyPushed(pb::K_DOWN))
+            {
+                selected = (selected + 1) % kRadialCount;
+                key_lock = true;
+            }
+            else if (p.keyPushed(pb::K_LEFT) || p.keyPushed(pb::K_UP))
+            {
+                selected = selected <= 0 ? kRadialCount - 1 : selected - 1;
+                key_lock = true;
+            }
+            else if (p.keyPushed(pb::K_RETURN) && selected >= 0)
+            {
+                result = kRadial[selected].key;
+                done   = true;
+            }
+            else if (p.keyPushed(pb::K_ESCAPE) || p.keyPushed(pb::K_TAB) || p.keyPushed(pb::K_RETURN))
+                done = true;  // Return without a highlight closes too
+            else
+            {
+                for (int i = 0; i < kRadialCount; ++i)
+                    if (kRadial[i].key != pb::K_ESCAPE && kRadial[i].key != pb::K_RETURN && p.keyPushed(kRadial[i].key))
+                    {
+                        result = kRadial[i].key;
+                        done   = true;
+                        break;
+                    }
+            }
+            if (done)
+            {
+                wait_all_keys_released();
+                break;
+            }
+        }
+        if (!p.keyPushed(pb::K_ALL))
+            key_lock = false;
+
+        // ---- draw
+        draw_game_scene();
+        p.box(0, 0, 13 * 32, 13 * 32, rgb(0, 0, 1), 120);  // dim the map
+        draw_character();
+        ring_circle(kRadialCx, kRadialCy, kRadialRing, rgb(255, 100, 0));
+        p.setFont(pb::FONT_VERDANA_BOLD);
+        for (int i = 0; i < kRadialCount; ++i)
+        {
+            float x, y;
+            radial_pos(i, x, y);
+            bool sel = i == selected;
+            fill_circle(x, y, kRadialBtn, sel ? rgb(255, 100, 0) : rgb(40, 40, 40), sel ? 255 : 220);
+            ring_circle(x, y, kRadialBtn, sel ? rgb(255, 200, 125) : rgb(255, 100, 0));
+            const char* l = kRadial[i].label;
+            p.text(x - p.textWidth(l) / 2, y - p.textHeight(l) / 2, l, sel ? rgb(0, 0, 1) : rgb(255, 255, 255));
+        }
+        if (selected >= 0)
+        {
+            p.setFont(pb::FONT_DEFAULT);
+            const char* n = kRadial[selected].name;
+            p.text(kRadialCx - p.textWidth(n) / 2, kRadialCy + 22, n, rgb(255, 200, 125), rgb(0, 0, 1));
+        }
+        p.flip();
+    }
+    return result;
 }
 
 static void leave_to_menu_screen()
@@ -49,6 +228,9 @@ void game_main()
     int key_lock = 0, update_equipment_boni_flag = 0, blocked_by_monster;
     int dx = 0, dy = 0;
     int character_moved = 0;
+    int mouse_walk = 0;  // 1 while a click/touch that started on the game screen is held
+    uint32_t mouse_walk_start = 0;  // elapsedMs() when that click/touch went down
+    int radial_key = 0;             // key chosen in the circle menu, handled in the next iteration
 
     try
     {
@@ -57,6 +239,12 @@ void game_main()
             p.examineKeyboard();
             character_moved = 0;
             dx = dy = 0;
+            // key picked in the circle menu (last iteration); counts as pressed for this iteration
+            const int menu_key = radial_key;
+            radial_key         = 0;
+            auto pushed        = [&](int key) { return p.keyPushed(key) || menu_key == key; };
+            if (menu_key != 0)
+                key_lock = 0;  // no physical key involved, so no key release would ever unlock it
 
             // ---- main menu
             if (goto_main_menu == 1)
@@ -95,7 +283,7 @@ void game_main()
             }
 
             // ---- escape: back to the main menu
-            if (p.keyReleased(pb::K_ESCAPE))
+            if (p.keyReleased(pb::K_ESCAPE) || menu_key == pb::K_ESCAPE)
             {
                 leave_to_menu_screen();
                 save_map(current_map, save_path(file_part(current_map.filename)));
@@ -126,6 +314,90 @@ void game_main()
             steer(ACTION_DOWN, 0, 1, 2);
             steer(ACTION_RIGHT, 1, 0, 1);
             steer(ACTION_LEFT, -1, 0, 3);
+
+            // ---- touch / mouse on the map: walk towards the pointer
+            // (map view is 13x13 tiles of 32px at the top-left, the character sits on tile 6/6)
+            // A click/tap steps one field; while the button/finger stays down the character keeps
+            // walking field by field towards the current pointer position, like a held arrow key.
+            // Only presses that started here count, so a click held over from a menu doesn't walk.
+            // A click/tap gives exactly one step; only after holding for kMouseRepeatMs does the
+            // character keep walking (otherwise a normal click, still held during the ~250 ms step
+            // animation, produced a second step).
+            constexpr uint32_t kMouseRepeatMs = 450;
+            bool mouse_step = false;
+            const bool clicked = p.takeClick();
+            if (clicked)
+            {
+                mouse_walk       = 1;  // also catches a quick tap that was already released again
+                mouse_walk_start = p.elapsedMs();
+                mouse_step       = true;
+            }
+            else if (mouse_walk && p.mouseLeft() && p.elapsedMs() - mouse_walk_start >= kMouseRepeatMs)
+                mouse_step = true;
+            if (mouse_step && game_paused == 0 && dx == 0 && dy == 0)
+            {
+                int mx = p.mouseX(), my = p.mouseY();
+                if (mx >= 0 && mx < 13 * 32 && my >= 0 && my < 13 * 32)
+                {
+                    int ox = mx - (6 * 32 + 16), oy = my - (6 * 32 + 16);
+                    if (std::abs(ox) > 16 || std::abs(oy) > 16)  // the character itself opens the circle menu (below)
+                    {
+                        int ddx = 0, ddy = 0, facing;
+                        if (std::abs(ox) >= std::abs(oy))
+                        {
+                            ddx    = ox > 0 ? 1 : -1;
+                            facing = ox > 0 ? 1 : 3;
+                        }
+                        else
+                        {
+                            ddy    = oy > 0 ? 1 : -1;
+                            facing = oy > 0 ? 2 : 0;
+                        }
+                        if (movement_left() > 0)
+                        {
+                            dx = ddx;
+                            dy = ddy;
+                        }
+                        current_character.facing = facing;
+                        update_screen            = 1;
+                    }
+                }
+            }
+
+            // ---- click/tap on the character (or Tab): circle menu with the action keys.
+            // Also works while paused, so "OK" is reachable without a keyboard.
+            if (clicked && std::abs(p.mouseX() - (6 * 32 + 16)) <= 16 && std::abs(p.mouseY() - (6 * 32 + 16)) <= 16)
+            {
+                mouse_walk    = 0;
+                radial_key    = radial_menu();
+                update_screen = 1;
+            }
+            else if (p.keyPushed(pb::K_TAB) && key_lock == 0)
+            {
+                wait_all_keys_released();
+                radial_key    = radial_menu();
+                update_screen = 1;
+            }
+
+            // ---- click/tap on the message bar bottom left (item icon + "An item lies here on the ground")
+            // picks up the items on the character's field, same as the P key
+            if (clicked && game_paused == 0 && p.mouseY() >= 26 * 16 && p.mouseX() < 13 * 32)
+            {
+                bool item_here = false;
+                for (const auto& it : item_on_map)
+                    if (it.xpos == current_character.xpos && it.ypos == current_character.ypos)
+                        item_here = true;
+                if (item_here)
+                {
+                    mouse_walk = 0;
+                    pickup_items(current_character.xpos, current_character.ypos);
+                    key_lock      = 0;  // mouse/touch only: no key release would unlock it
+                    update_screen = 1;
+                }
+            }
+
+            if (!p.mouseLeft())
+                mouse_walk = 0;
 
             if ((dx != 0 || dy != 0) && game_paused == 0)
             {
@@ -193,32 +465,32 @@ void game_main()
             }
 
             // ---- character info
-            if (p.keyPushed(KEY('C')) && game_paused == 0)
+            if (pushed(KEY('C')) && game_paused == 0)
             {
                 character_info_screen();
                 p.flip();
                 game_paused = 1;
             }
-            if (p.keyPushed(KEY('U')) && game_paused == 0 && key_lock == 0)
+            if (pushed(KEY('U')) && game_paused == 0 && key_lock == 0)
             {
                 if (use_power() == 1)
                     turn_ends = 1;
                 update_screen = 1;
                 key_lock = 1;
             }
-            if (p.keyPushed(KEY('P')) && game_paused == 0 && key_lock == 0)
+            if (pushed(KEY('P')) && game_paused == 0 && key_lock == 0)
             {
                 pickup_items(current_character.xpos, current_character.ypos);
                 key_lock = 1;
                 update_screen = 1;
             }
-            if (p.keyPushed(KEY('I')) && game_paused == 0 && key_lock == 0)
+            if (pushed(KEY('I')) && game_paused == 0 && key_lock == 0)
             {
                 open_inventory();
                 update_screen = 1;
                 key_lock = 1;
             }
-            if (p.keyPushed(KEY('E')) && game_paused == 0 && key_lock == 0)
+            if (pushed(KEY('E')) && game_paused == 0 && key_lock == 0)
             {
                 turn_ends = 1;
                 update_screen = 1;
@@ -258,7 +530,7 @@ void game_main()
             }
 
             // ---- leave paused status
-            if (p.keyPushed(pb::K_RETURN) && game_paused == 1)
+            if ((pushed(pb::K_RETURN) || (clicked && exit_button_hit(p.mouseX(), p.mouseY()))) && game_paused == 1)
             {
                 game_paused = 0;
                 update_screen = 1;

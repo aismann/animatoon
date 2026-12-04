@@ -31,7 +31,7 @@ constexpr int MAX_NUMBER_OF_MONSTER_AFFLICTIONS = 5;
 constexpr int MAX_NUMBER_OF_ITEMS = 255;
 constexpr int MAX_NUMBER_OF_ITEM_ABILITY_BONI = 5;
 constexpr int MAX_NUMBER_OF_ITEM_UNEQUIP_CLASSES = 5;
-constexpr int MAX_NUMBER_OF_MESSAGES = 55;
+constexpr int MAX_NUMBER_OF_MESSAGES = 72;
 constexpr int SETTING_MAP_SCREEN_SCROLLING_STEP = 2;
 constexpr int INVENTORY_ROWS = 6;
 constexpr int INVENTORY_COLUMNS = 6;
@@ -100,7 +100,25 @@ enum Msg
     MESSAGE_MONSTER_IS_IMMUNE_VS_POWER,
     MESSAGE_MONSTER_ALREADY_AFFECTED_BY_POWER,
     MESSAGE_MONSTER_HAS_RESISTED,
-    MESSAGE_UNIDENTIFIED_ITEM
+    MESSAGE_UNIDENTIFIED_ITEM,
+    // main menu: settings / help / credits (messages.xml ids 55..70)
+    MESSAGE_MENU_SPLASH_SETTINGS,
+    MESSAGE_MENU_SPLASH_HELP,
+    MESSAGE_MENU_SPLASH_CREDITS,
+    MESSAGE_SETTINGS_TITLE,
+    MESSAGE_SETTINGS_MUSIC,
+    MESSAGE_SETTINGS_SFX,
+    MESSAGE_SETTINGS_LANGUAGE,
+    MESSAGE_ON,
+    MESSAGE_OFF,
+    MESSAGE_BACK,
+    MESSAGE_HELP_TITLE,
+    MESSAGE_HELP_TEXT,
+    MESSAGE_CREDITS_TITLE,
+    MESSAGE_CREDITS_TEXT,
+    MESSAGE_SETTINGS_HINT,
+    MESSAGE_TEXT_SCREEN_HINT,
+    MESSAGE_SETTINGS_CONTROLLER  // id 71: on-screen controller buttons on/off
 };
 
 // sprite sheets (ids into pb::Platform sheets, filled by load_sprites())
@@ -298,7 +316,9 @@ struct preferences_struct
     int DDD_effects = 0;
     int fade_effect = 1;
     int inventory_smooth_scrolling = 0;
-    int stack_items = 0;  // 0 = every item holds its own inventory slot, 1 = identical items are stacked
+    int music = 1;  // background music on/off
+    int sfx = 1;    // sound effects on/off
+    int touch_controller = 0;  // old on-screen controller buttons (d-pad, C U P I E, Esc, OK ...) on/off
     std::string language = "English";
 };
 
@@ -612,6 +632,7 @@ struct char_struct
     int frame = 0;
     std::string map_filename;
     int inventory_cursor_x = 0, inventory_cursor_y = 0;
+    int last_used_power_id = 0;  // "Use a power" cursor starts here (saved)
     std::vector<ability_struct> ability = std::vector<ability_struct>(MAX_NUMBER_OF_ABILITIES);
     std::vector<char_power_struct> power = std::vector<char_power_struct>(MAX_NUMBER_OF_POWERS);
     std::vector<item_identification_struct> item_identification =

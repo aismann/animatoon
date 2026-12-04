@@ -58,9 +58,9 @@ enum Key
     K_DELETE,
     K_TAB,
     K_0,
-    K_A = K_0 + 10,  // K_A .. K_Z follow
-    K_Z = K_A + 25,
-    K_ALL = 200,  // pseudo key: "any key"
+    K_A     = K_0 + 10,  // K_A .. K_Z follow
+    K_Z     = K_A + 25,
+    K_ALL   = 200,  // pseudo key: "any key"
     K_COUNT = 201
 };
 
@@ -75,11 +75,11 @@ struct Cmd
         Text,
         Shape  // vector graphic drawn by MainScene with an ax::DrawNode, id in `sheet` (see ShapeId)
     };
-    Type type = Box;
-    bool opaque = false;  // blit: ignore alpha channel of the image
+    Type type     = Box;
+    bool opaque   = false;  // blit: ignore alpha channel of the image
     uint8_t alpha = 255;
-    uint8_t font = 0;
-    int sheet = -1;
+    uint8_t font  = 0;
+    int sheet     = -1;
     int sx = 0, sy = 0, sw = 0, sh = 0;  // source rect (blit)
     float x = 0, y = 0, w = 0, h = 0;    // destination
     uint32_t color = 0, bg = 0;
@@ -101,6 +101,36 @@ struct Sheet
     int w = 0, h = 0;
 };
 
+// ---------------------------------------------------------------- list menu (ax::ui::ListView overlay)
+// The game thread describes a scrollable menu list, the Axmol thread shows it as ui::ListView (touch drag,
+// mouse wheel, hover; see ListMenuView) and reports hover / clicks back. Coordinates are game coordinates.
+struct ListMenuEntry
+{
+    int sheet = -1;  // icon: sheet id + source rect (sheet < 0: no icon)
+    int sx = 0, sy = 0, sw = 0, sh = 0;
+    std::string title, subtitle;
+    uint32_t titleColor = 0xffffff, subtitleColor = 0xffffff;
+    uint8_t titleFont = 0, subtitleFont = 0;
+};
+
+struct ListMenuSpec
+{
+    float x = 0, y = 0, w = 0, h = 0;  // whole list incl. scroll bar, top-left origin
+    float rowHeight = 32;
+    float textX     = 36;  // text column, relative to the row
+    std::vector<ListMenuEntry> entries;
+};
+
+struct ListMenuState
+{
+    bool open               = false;
+    uint64_t contentVersion = 0, selectVersion = 0, scrollVersion = 0;
+    int selected            = 0;
+    uint32_t highlightColor = 0;
+    int scrollIndex         = 0;
+    ListMenuSpec spec;
+};
+
 // ---------------------------------------------------------------- state shared by both threads
 class Platform
 {
@@ -114,8 +144,8 @@ public:
     const std::string& writeRoot() const { return _writeRoot; }
     void setGlyphWidths(int font, const std::vector<float>& widths, float lineHeight);
 
-    // ---- bundled game data (preloaded on the main thread via Axmol's FileUtils, so it also works from an Android APK).
-    // Paths of the form "res:<relative path>" are served from this store by readFile()/fileSize()/fileExists().
+    // ---- bundled game data (preloaded on the main thread via Axmol's FileUtils, so it also works from an Android
+    // APK). Paths of the form "res:<relative path>" are served from this store by readFile()/fileSize()/fileExists().
     void setResources(std::unordered_map<std::string, std::string>&& files, std::vector<std::string>&& names);
     const std::vector<std::string>& resourceNames() const { return _resNames; }
 
@@ -126,8 +156,17 @@ public:
 
     // ---- game thread: drawing
     void clearScreen(uint32_t color = 0);
-    void blit(int sheet, int sx, int sy, int sw, int sh, float x, float y, int alpha = 255, bool opaque = false,
-              float dw = 0, float dh = 0);
+    void blit(int sheet,
+              int sx,
+              int sy,
+              int sw,
+              int sh,
+              float x,
+              float y,
+              int alpha   = 255,
+              bool opaque = false,
+              float dw    = 0,
+              float dh    = 0);
     void blitFull(int sheet, float x, float y, int alpha = 255, bool opaque = false);
     void box(float x, float y, float w, float h, uint32_t color, int alpha = 255);
     void line(float x1, float y1, float x2, float y2, uint32_t color);
@@ -136,30 +175,40 @@ public:
     void setFont(int font) { _font = font; }
     float textWidth(const std::string& s) const;
     float textHeight(const std::string& s = "") const;
-    void flip();                // publish frame, wait until it has been presented
-    void delayMs(int ms);       // interruptible sleep
+    void flip();           // publish frame, wait until it has been presented
+    void delayMs(int ms);  // interruptible sleep
     void requestScreenshot(const std::string& relPathWritable);
+
+    // ---- game thread: list menu (ui::ListView overlay)
+    void listMenuOpen(const ListMenuSpec& spec);  // show / replace content (scroll position is kept)
+    void listMenuSelect(int index, uint32_t highlightColor);
+    void listMenuScrollTo(int index);  // scroll just enough to show the entry (keyboard navigation)
+    void listMenuClose();
+    int listMenuTakeHover();  // entry the mouse entered since the last call, -1 = none
+    int listMenuTakeClick();  // entry clicked / tapped since the last call, -1 = none
 
     // ---- game thread: input
     void examineKeyboard();
     bool keyPushed(int key) const;
     bool keyReleased(int key) const;  // released since last examineKeyboard(); K_ALL = any key
-    int  mouseX() const { return _mouseX; }
-    int  mouseY() const { return _mouseY; }
+    int mouseX() const { return _mouseX; }
+    int mouseY() const { return _mouseY; }
     bool mouseLeft() const { return _mouseLeft; }
     bool takeClick()  // left button went down since last call
     {
-        bool c = _clicked;
+        bool c   = _clicked;
         _clicked = false;
         return c;
     }
     void examineMouse();
-    int  mouseWheel();
+    int mouseWheel();
     uint32_t elapsedMs() const;
 
     // ---- sound (game thread posts, main thread plays)
     void playSound(const std::string& resRelPath, float volume);
     std::vector<std::pair<std::string, float>> takeSounds();
+    void setMusic(const std::string& resRelPath);  // looping background music, "" = stop
+    bool takeMusic(std::string& out);              // main thread: true if the music changed
 
     // ---- main thread: renderer side
     bool takeFrame(std::vector<Cmd>& out, uint32_t& clearColor);  // false if nothing new
@@ -168,8 +217,14 @@ public:
     void onWheel(int delta);
     void requestQuit();
     bool quitting() const { return _quit; }
+    // on-screen controller buttons (settings switch); written by the game thread, read by MainScene
+    void setControllerVisible(bool v) { _controllerVisible = v; }
+    bool controllerVisible() const { return _controllerVisible; }
     bool takeScreenshotRequest(std::string& out);
     void signalFrameDone();
+    bool takeListMenu(ListMenuState& io);  // true if open/content/selection changed (spec copied on content change)
+    void onListMenuHover(int index);
+    void onListMenuClick(int index);
 
 private:
     Platform() = default;
@@ -185,13 +240,14 @@ private:
     mutable std::mutex _mtx;
     std::condition_variable _cv;
     std::atomic<bool> _quit{false};
+    std::atomic<bool> _controllerVisible{false};
 
     std::vector<Sheet> _sheets;
 
     // double buffer
     std::vector<Cmd> _back, _front;
     uint32_t _backClear = 0, _frontClear = 0;
-    bool _frameReady = false;
+    bool _frameReady          = false;
     uint64_t _framesPresented = 0, _framesPublished = 0;
 
     int _font = 0;
@@ -199,22 +255,32 @@ private:
     float _lineH[FONT_COUNT] = {};
 
     // input
-    bool _down[K_COUNT] = {};
+    bool _down[K_COUNT]     = {};
     bool _relAccum[K_COUNT] = {};
-    bool _rel[K_COUNT] = {};
+    bool _rel[K_COUNT]      = {};
     volatile int _mouseX = 0, _mouseY = 0;
     volatile bool _mouseLeft = false;
-    volatile bool _clicked = false;
-    int _wheelAccum = 0;
+    volatile bool _clicked   = false;
+    int _wheelAccum          = 0;
 
     std::vector<std::pair<std::string, float>> _sounds;
+    std::string _music;
+    bool _musicChanged = false;
+    ListMenuState _list;
+    int _listHover = -1, _listClick = -1;
     std::string _screenshot;
 };
 
 // ---------------------------------------------------------------- small helpers (PureBasic parity)
-int rnd(int maxInclusive);                    // Random(n): 0..n inclusive
-inline int imin(int a, int b) { return a < b ? a : b; }
-inline int imax(int a, int b) { return a > b ? a : b; }
+int rnd(int maxInclusive);  // Random(n): 0..n inclusive
+inline int imin(int a, int b)
+{
+    return a < b ? a : b;
+}
+inline int imax(int a, int b)
+{
+    return a > b ? a : b;
+}
 
 std::string lcase(std::string s);
 std::string trim(const std::string& s);

@@ -1,5 +1,6 @@
 #include "MainScene.h"
 
+#include <algorithm>
 #include <unordered_map>
 
 #include "BodyShape.h"
@@ -33,22 +34,37 @@ int mapKey(EventKeyboard::KeyCode k)
     using K = EventKeyboard::KeyCode;
     switch (k)
     {
-    case K::KEY_ESCAPE: return pb::K_ESCAPE;
+    case K::KEY_ESCAPE:
+        return pb::K_ESCAPE;
     case K::KEY_ENTER:
-    case K::KEY_KP_ENTER: return pb::K_RETURN;
-    case K::KEY_SPACE: return pb::K_SPACE;
-    case K::KEY_UP_ARROW: return pb::K_UP;
-    case K::KEY_DOWN_ARROW: return pb::K_DOWN;
-    case K::KEY_LEFT_ARROW: return pb::K_LEFT;
-    case K::KEY_RIGHT_ARROW: return pb::K_RIGHT;
-    case K::KEY_ALT: return pb::K_LEFT_ALT;
-    case K::KEY_PG_UP: return pb::K_PAGE_UP;
-    case K::KEY_PG_DOWN: return pb::K_PAGE_DOWN;
-    case K::KEY_F1: return pb::K_F1;
-    case K::KEY_BACKSPACE: return pb::K_BACKSPACE;
-    case K::KEY_DELETE: return pb::K_DELETE;
-    case K::KEY_TAB: return pb::K_TAB;
-    default: break;
+    case K::KEY_KP_ENTER:
+        return pb::K_RETURN;
+    case K::KEY_SPACE:
+        return pb::K_SPACE;
+    case K::KEY_UP_ARROW:
+        return pb::K_UP;
+    case K::KEY_DOWN_ARROW:
+        return pb::K_DOWN;
+    case K::KEY_LEFT_ARROW:
+        return pb::K_LEFT;
+    case K::KEY_RIGHT_ARROW:
+        return pb::K_RIGHT;
+    case K::KEY_ALT:
+        return pb::K_LEFT_ALT;
+    case K::KEY_PG_UP:
+        return pb::K_PAGE_UP;
+    case K::KEY_PG_DOWN:
+        return pb::K_PAGE_DOWN;
+    case K::KEY_F1:
+        return pb::K_F1;
+    case K::KEY_BACKSPACE:
+        return pb::K_BACKSPACE;
+    case K::KEY_DELETE:
+        return pb::K_DELETE;
+    case K::KEY_TAB:
+        return pb::K_TAB;
+    default:
+        break;
     }
     int v = (int)k, a = (int)K::KEY_A, z = (int)K::KEY_Z, n0 = (int)K::KEY_0, n9 = (int)K::KEY_9;
     if (v >= a && v <= z)
@@ -86,13 +102,30 @@ bool MainScene::init()
 
     measureFonts();
 
+    // scrollable menu lists of the game (ability selection) as ui::ListView above the game frame
+    _listMenu = ListMenuView::create(kH, [this](int sheet) -> Texture2D* {
+        auto& plat = pb::Platform::get();
+        if (sheet < 0 || sheet >= plat.sheetCount())
+            return nullptr;
+        if ((int)_textures.size() <= sheet)
+            _textures.resize((size_t)sheet + 1, nullptr);
+        if (!_textures[(size_t)sheet])
+        {
+            auto* t = loadSheetTexture(plat.sheet(sheet).path);
+            if (t)
+                t->setAliasTexParameters();
+            _textures[(size_t)sheet] = t;
+        }
+        return _textures[(size_t)sheet];
+    });
+    addChild(_listMenu, 10);
+
     _white = _director->getTextureCache()->addImage("white.png");
     if (_white)
         _white->setAliasTexParameters();
 
-    _keyboard = EventListenerKeyboard::create();
-    _keyboard->onKeyPressed = [this](KeyboardEvent* ev)
-    {
+    _keyboard               = EventListenerKeyboard::create();
+    _keyboard->onKeyPressed = [this](KeyboardEvent* ev) {
         if (ev->getKeyCode() == EventKeyboard::KeyCode::KEY_ALT)
             _altDown = true;
         if (_altDown && ev->getKeyCode() == EventKeyboard::KeyCode::KEY_ENTER)
@@ -100,34 +133,52 @@ bool MainScene::init()
             // ALT-ENTER: fullscreen toggle of the host window is not wired up in the port (windowed only)
         }
         if (int k = mapKey(ev->getKeyCode()))
+        {
             pb::Platform::get().onKey(k, true);
+            if (_kbDown.insert(k).second && _keyMarks.count(k))
+                redrawKeyboardHighlight();
+        }
     };
-    _keyboard->onKeyReleased = [this](KeyboardEvent* ev)
-    {
+    _keyboard->onKeyReleased = [this](KeyboardEvent* ev) {
         if (ev->getKeyCode() == EventKeyboard::KeyCode::KEY_ALT)
             _altDown = false;
         if (int k = mapKey(ev->getKeyCode()))
+        {
             pb::Platform::get().onKey(k, false);
+            if (_kbDown.erase(k) && _keyMarks.count(k))
+                redrawKeyboardHighlight();
+        }
     };
     _eventDispatcher->addEventListenerWithFixedPriority(_keyboard, 11);
 
-    _pointer = PointerEventListener::create();
-    auto track = [](PointerEvent* ev, bool down, bool move)
-    {
-        auto loc = ev->getPoint();
-        auto& p = pb::Platform::get();
+    _pointer   = PointerEventListener::create();
+    auto track = [](PointerEvent* ev, bool down, bool move) {
+        // world point = 640x480 design space with y up (same space MobileController uses);
+        // getPoint() is raw screen space (y down, device pixels), which inverted y and broke scaling
+        auto loc  = ev->getWorldPoint();
+        auto& p   = pb::Platform::get();
         bool left = move ? ev->isPrimaryPressed() : down;
         p.onMouse((int)loc.x, (int)(kH - loc.y), left);
     };
-    _pointer->onPointerDown = [track](PointerEvent* ev)
-    {
+    // Taps on the on-screen controller are consumed by it (stopPropagation) and never get here.
+    // A finger that went down on the controller and then slides onto the map must not show up
+    // as a mouse click either, so pressed moves/ups are only forwarded for pointers we saw go down.
+    _pointer->onPointerDown = [this, track](PointerEvent* ev) {
+        _gamePointers.insert(ev->getPointerId());
         track(ev, true, false);
         return true;
     };
-    _pointer->onPointerMove = [track](PointerEvent* ev) { track(ev, false, true); };
-    _pointer->onPointerUp = [track](PointerEvent* ev) { track(ev, false, false); };
-    _pointer->onPointerScroll = [](PointerEvent* ev)
-    {
+    _pointer->onPointerMove = [this, track](PointerEvent* ev) {
+        if (ev->isPrimaryPressed() && _gamePointers.count(ev->getPointerId()) == 0)
+            return;
+        track(ev, false, true);
+    };
+    _pointer->onPointerUp = [this, track](PointerEvent* ev) {
+        if (_gamePointers.erase(ev->getPointerId()) == 0)
+            return;
+        track(ev, false, false);
+    };
+    _pointer->onPointerScroll = [](PointerEvent* ev) {
         float s = ev->getScrollY();
         if (s != 0)
             pb::Platform::get().onWheel(s > 0 ? 1 : -1);
@@ -135,8 +186,121 @@ bool MainScene::init()
     };
     _eventDispatcher->addEventListenerWithSceneGraphPriority(_pointer, this);
 
+    setupController();
+
     scheduleUpdate();
     return true;
+}
+
+void MainScene::setupController()
+{
+    _pad = MobileController::create();
+    _pad->setContentSize(Vec2(kW, kH));  // 640x480 design resolution
+    _pad->setForceVisible(false);        // switched on/off from the settings, see update(); works with mouse too
+                                         // and mirrors the keyboard (see redrawKeyboardHighlight)
+    addChild(_pad, 1000);
+    _kbHighlight = DrawNode::create();
+    addChild(_kbHighlight, 1001);
+    _padLabels = Node::create();
+    addChild(_padLabels, 1002);
+
+    // movement / menu cursor: d-pad bottom-left, sends the arrow keys
+    MobileController::StickConfig dpad;
+    dpad.name       = "move";
+    dpad.mode       = MobileController::StickMode::DPad;
+    dpad.center     = Vec2(80, 110);
+    dpad.radius     = 40.f;
+    // zone starts above the message bar (bottom 64 px): a click/tap on the item icon / message there picks up
+    dpad.zone       = Rect(0, 64, 170, 156);
+    dpad.ringColor  = Color(1.f, 1.f, 1.f, 0.22f);
+    dpad.knobColor  = Color(1.f, 1.f, 1.f, 0.55f);
+    _pad->addStick(dpad);
+    {
+        // same arrow geometry as MobileController::redraw() for StickMode::DPad
+        const Vec2 c    = dpad.center;
+        const float btn = dpad.radius, gap = std::max(4.f, btn * 0.1f);
+        _keyMarks[pb::K_UP]    = {c, 0, Rect(c.x - btn * 0.5f, c.y + gap, btn, btn)};
+        _keyMarks[pb::K_DOWN]  = {c, 0, Rect(c.x - btn * 0.5f, c.y - gap - btn, btn, btn)};
+        _keyMarks[pb::K_LEFT]  = {c, 0, Rect(c.x - gap - btn, c.y - btn * 0.5f, btn, btn)};
+        _keyMarks[pb::K_RIGHT] = {c, 0, Rect(c.x + gap, c.y - btn * 0.5f, btn, btn)};
+    }
+
+    auto letter = [](char c) { return pb::K_A + (c - 'A'); };
+    auto addKey = [this](int key, const char* label, Vec2 center, float radius) {
+        MobileController::ButtonConfig b;
+        b.id           = key;
+        b.center       = center;
+        b.radius       = radius;
+        b.idleColor    = Color(1.f, 1.f, 1.f, 0.22f);
+        b.pressedColor = Color(1.f, 1.f, 1.f, 0.55f);
+        b.customDraw   = [](DrawNode* d, const Vec2& c, float r, bool) {
+            d->drawCircle(c, r, Color(1.f, 1.f, 1.f, 0.55f), 1.5f);
+        };
+        _pad->addButton(b);
+        _keyMarks[key] = {center, radius, Rect()};
+
+        auto* l = Label::createWithTTF(label, "fonts/DejaVuSans.ttf", 15.f);
+        if (l)
+        {
+            l->setAnchorPoint(Vec2(0.5f, 0.5f));
+            l->setPosition(center);
+            l->setTextColor(Color32(255, 255, 255, 220));
+            _padLabels->addChild(l);
+        }
+    };
+
+    // game actions, bottom-right: Character / Use power / Pickup / Inventory / End turn
+    addKey(letter('C'), "C", Vec2(380, 70), 26);
+    addKey(letter('U'), "U", Vec2(434, 70), 26);
+    addKey(letter('P'), "P", Vec2(488, 70), 26);
+    addKey(letter('I'), "I", Vec2(542, 70), 26);
+    addKey(letter('E'), "E", Vec2(596, 70), 26);
+    // Escape / confirm in the top corners
+    addKey(pb::K_ESCAPE, "Esc", Vec2(34, 454), 24);
+    addKey(pb::K_RETURN, "OK", Vec2(606, 454), 26);
+    // Space / A: needed in the item pickup grid
+ //   addKey(pb::K_SPACE, "Spc", Vec2(224, 70), 24);
+ //   addKey(letter('A'), "A", Vec2(286, 70), 22);
+
+    // buttons -> same key events as the Windows keyboard
+    _pad->onButton = [](int key, bool down) { pb::Platform::get().onKey(key, down); };
+
+    // d-pad -> arrow keys, only on changes
+    _pad->onStickChanged = [this](const std::string& name, const Vec2&) {
+        if (name != "move")
+            return;
+        using D                 = MobileController::Direction;
+        static const D dirs[4]  = {D::Up, D::Down, D::Left, D::Right};
+        static const int keys[4] = {pb::K_UP, pb::K_DOWN, pb::K_LEFT, pb::K_RIGHT};
+        for (int i = 0; i < 4; ++i)
+        {
+            bool on = _pad->isDirectionActive("move", dirs[i]);
+            if (on != _padDir[i])
+            {
+                _padDir[i] = on;
+                pb::Platform::get().onKey(keys[i], on);
+            }
+        }
+    };
+}
+
+void MainScene::redrawKeyboardHighlight()
+{
+    _kbHighlight->clear();
+    if (!_pad->isActive())
+        return;
+    const Color lit(1.f, 0.8f, 0.2f, 0.55f);
+    for (int k : _kbDown)
+    {
+        auto it = _keyMarks.find(k);
+        if (it == _keyMarks.end())
+            continue;
+        const auto& m = it->second;
+        if (m.radius > 0)
+            _kbHighlight->drawSolidCircle(m.center, m.radius, lit);
+        else
+            _kbHighlight->drawSolidRect(m.rect.origin, m.rect.origin + m.rect.size, lit);
+    }
 }
 
 void MainScene::measureFonts()
@@ -214,13 +378,16 @@ Label* MainScene::nextLabel(int font)
 ax::Texture2D* MainScene::loadSheetTexture(const std::string& relPath)
 {
     auto* cache = _director->getTextureCache();
-    bool isPng = relPath.size() > 4 && relPath.compare(relPath.size() - 4, 4, ".png") == 0;
+    bool isPng  = relPath.size() > 4 && relPath.compare(relPath.size() - 4, 4, ".png") == 0;
     if (!isPng)
         return cache->addImage(relPath);
-    std::string full = FileUtils::getInstance()->fullPathForFilename(relPath);
-    auto* img = new Image();
-    Texture2D* result = nullptr;
-    const bool keyBlack = relPath.find("light") == std::string::npos;  // light overlays use real alpha gradients
+    std::string full    = FileUtils::getInstance()->fullPathForFilename(relPath);
+    auto* img           = new Image();
+    Texture2D* result   = nullptr;
+    // the light overlays (graphics/light1..7.png) are RGB masks too: pure black = lit area (transparent),
+    // (5,5,5) = darkness. They need the colour key as well, otherwise the whole map is covered and a torch
+    // never makes anything brighter.
+    const bool keyBlack = true;
     if (keyBlack && img->initWithImageFile(full))
     {
         const auto fmt = img->getPixelFormat();
@@ -233,8 +400,8 @@ ax::Texture2D* MainScene::loadSheetTexture(const std::string& relPath)
             for (size_t i = 0, n = (size_t)w * h; i < n; ++i)
             {
                 uint8_t r = src[i * bpp], g = src[i * bpp + 1], b = src[i * bpp + 2];
-                uint8_t a = bpp == 4 ? src[i * bpp + 3] : 255;
-                rgba[i * 4] = r;
+                uint8_t a       = bpp == 4 ? src[i * bpp + 3] : 255;
+                rgba[i * 4]     = r;
                 rgba[i * 4 + 1] = g;
                 rgba[i * 4 + 2] = b;
                 rgba[i * 4 + 3] = (r | g | b) == 0 ? 0 : a;
@@ -255,7 +422,7 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
     _background->setColor(Color32(clearColor & 255, (clearColor >> 8) & 255, (clearColor >> 16) & 255));
     _spriteUsed = 0;
     _labelUsed.fill(0);
-    _z = 0;
+    _z             = 0;
     for (auto* s : _shapes)
         if (s)
             s->setVisible(false);
@@ -327,8 +494,8 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
         {
             if (c.sheet < 0 || c.sheet >= pb::SHAPE_COUNT || !_shapes[(size_t)c.sheet])
                 break;
-            auto* s         = _shapes[(size_t)c.sheet];
-            const Vec2 size = s->getContentSize();
+            auto* s          = _shapes[(size_t)c.sheet];
+            const Vec2 size  = s->getContentSize();
             if (size.x <= 0 || size.y <= 0 || c.w <= 0 || c.h <= 0)
                 break;
             s->setVisible(true);
@@ -358,6 +525,24 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
 void MainScene::update(float)
 {
     auto& plat = pb::Platform::get();
+    if (_padLabels)
+    {
+        // the old controller buttons are switched on/off in the game's settings (default off)
+        const bool want = plat.controllerVisible();
+        if (want != _pad->isActive())
+        {
+            _pad->setForceVisible(want);
+            redrawKeyboardHighlight();  // clears the keyboard highlight when hidden
+            static const int dirKeys[4] = {pb::K_UP, pb::K_DOWN, pb::K_LEFT, pb::K_RIGHT};
+            for (int i = 0; i < 4; ++i)
+                if (_padDir[i])
+                {
+                    _padDir[i] = false;  // don't leave an arrow key stuck down
+                    plat.onKey(dirKeys[i], false);
+                }
+        }
+        _padLabels->setVisible(_pad->isActive());  // labels follow the controller's visibility
+    }
     if (!_started)
     {
         _started = true;
@@ -365,14 +550,14 @@ void MainScene::update(float)
         std::unordered_map<std::string, std::string> files;
         std::vector<std::string> names;
         std::string manifest = FileUtils::getInstance()->getStringFromFile("manifest.txt");
-        size_t pos = 0;
+        size_t pos           = 0;
         while (pos < manifest.size())
         {
             size_t e = manifest.find('\n', pos);
             if (e == std::string::npos)
                 e = manifest.size();
             std::string line = manifest.substr(pos, e - pos);
-            pos = e + 1;
+            pos              = e + 1;
             while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
                 line.pop_back();
             if (line.empty())
@@ -383,7 +568,7 @@ void MainScene::update(float)
                 files[line] = FileUtils::getInstance()->getStringFromFile(line);
         }
         pb::Platform::get().setResources(std::move(files), std::move(names));
-        std::string root = ".";
+        std::string root     = ".";
         std::string writable = FileUtils::getInstance()->getWritablePath() + "LostLabyrinthPortals";
         GameHost::start(root.c_str(), writable.c_str());
     }
@@ -393,10 +578,25 @@ void MainScene::update(float)
         if (!path.empty())
             AudioEngine::play2d(path, false, s.second);
     }
+    std::string music;
+    if (plat.takeMusic(music))
+    {
+        if (_musicId != AudioEngine::INVALID_AUDIO_ID && _musicId != -1)
+            AudioEngine::stop(_musicId);
+        _musicId = -1;
+        if (!music.empty())
+        {
+            std::string path = FileUtils::getInstance()->fullPathForFilename(music);
+            if (!path.empty())
+                _musicId = AudioEngine::play2d(path, true, 0.4f);
+        }
+    }
     std::vector<pb::Cmd> frame;
     uint32_t clear = 0;
     if (plat.takeFrame(frame, clear))
         present(frame, clear);
+    if (_listMenu)
+        _listMenu->sync();
     plat.signalFrameDone();
     if (plat.quitting())
     {

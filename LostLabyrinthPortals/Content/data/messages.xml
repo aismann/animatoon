@@ -216,4 +216,72 @@
     <text language="English">Unidentified item</text>
 	<text language="Deutsch">Nicht identifizierter Gegenstand</text>
   </message>
+  <message id="55">
+    <text language="English">Settings</text>
+	<text language="Deutsch">Einstellungen</text>
+  </message>
+  <message id="56">
+    <text language="English">Manual / Help</text>
+	<text language="Deutsch">Anleitung / Hilfe</text>
+  </message>
+  <message id="57">
+    <text language="English">Credits</text>
+	<text language="Deutsch">Credits</text>
+  </message>
+  <message id="58">
+    <text language="English">Settings</text>
+	<text language="Deutsch">Einstellungen</text>
+  </message>
+  <message id="59">
+    <text language="English">Music</text>
+	<text language="Deutsch">Musik</text>
+  </message>
+  <message id="60">
+    <text language="English">Sound effects</text>
+	<text language="Deutsch">Soundeffekte</text>
+  </message>
+  <message id="61">
+    <text language="English">Language</text>
+	<text language="Deutsch">Sprache</text>
+  </message>
+  <message id="62">
+    <text language="English">on</text>
+	<text language="Deutsch">an</text>
+  </message>
+  <message id="63">
+    <text language="English">off</text>
+	<text language="Deutsch">aus</text>
+  </message>
+  <message id="64">
+    <text language="English">Back</text>
+	<text language="Deutsch">Zurück</text>
+  </message>
+  <message id="65">
+    <text language="English">Manual / Help</text>
+	<text language="Deutsch">Anleitung / Hilfe</text>
+  </message>
+  <message id="66">
+    <text language="English">#Goal||Find your way through the Lost Labyrinth, fight monsters, collect items and gain experience. Your game is saved when you go back to the main menu.||#Moving|Arrow keys, the d-pad on the touch screen, or click / tap and hold where you want to go.||#Keys|C - character info|U - use a power (spell or talent)|P - pick up items|I - inventory|E - end turn|ESC - back to the main menu (saves the game)|ALT+X - quit without saving||#Menus and lists|Keyboard: Up/Down select, RETURN confirms, ESC goes back.|Mouse: point at an entry to select it, click to confirm.|Touch: the first tap selects an entry, the second tap confirms it. Swipe to scroll long lists.||#Settings|Switch music and sound effects on or off and choose the language in the main menu under Settings.</text>
+	<text language="Deutsch">#Ziel||Finde Deinen Weg durch das verlorene Labyrinth, bekämpfe Monster, sammle Gegenstände und gewinne Erfahrung. Dein Spiel wird gespeichert, wenn Du ins Hauptmenü zurückgehst.||#Bewegen|Pfeiltasten, das Steuerkreuz auf dem Touchscreen, oder dorthin klicken / tippen und gedrückt halten, wo Du hinwillst.||#Tasten|C - Charakterinfo|U - Zauber / Talent benutzen|P - Gegenstände aufheben|I - Inventar|E - Runde beenden|ESC - zurück ins Hauptmenü (speichert)|ALT+X - beenden ohne Speichern||#Menüs und Listen|Tastatur: Hoch/Runter wählt, RETURN bestätigt, ESC geht zurück.|Maus: auf einen Eintrag zeigen wählt ihn, Klick bestätigt.|Touch: erstes Tippen wählt, zweites Tippen bestätigt. Lange Listen mit Wischen scrollen.||#Einstellungen|Musik und Soundeffekte an/aus sowie die Sprache stellst Du im Hauptmenü unter Einstellungen ein.</text>
+  </message>
+  <message id="67">
+    <text language="English">Credits</text>
+	<text language="Deutsch">Credits</text>
+  </message>
+  <message id="68">
+    <text language="English">#Lost Labyrinth Portals||#Axmol port|Peter (aismann)||#Original game|Lost Labyrinth by Markus Mangold (PureBasic)||#Engine|Axmol 3.0 - axmol.dev||#Font|DejaVu Sans||#Thanks|to everyone who plays and tests the game!</text>
+	<text language="Deutsch">#Lost Labyrinth Portals||#Axmol-Portierung|Peter (aismann)||#Originalspiel|Lost Labyrinth von Markus Mangold (PureBasic)||#Engine|Axmol 3.0 - axmol.dev||#Schrift|DejaVu Sans||#Danke|an alle, die das Spiel spielen und testen!</text>
+  </message>
+  <message id="69">
+    <text language="English">Left/Right, RETURN or click / tap: change   ESC: back</text>
+	<text language="Deutsch">Links/Rechts, RETURN oder Klick / Tippen: ändern   ESC: zurück</text>
+  </message>
+  <message id="70">
+    <text language="English">Up/Down, mouse wheel or swipe: scroll   ESC: back</text>
+	<text language="Deutsch">Hoch/Runter, Mausrad oder Wischen: scrollen   ESC: zurück</text>
+  </message>
+  <message id="71">
+    <text language="English">On-screen buttons</text>
+	<text language="Deutsch">Bildschirm-Tasten</text>
+  </message>
 </Lost_Labyrinth_Messages>

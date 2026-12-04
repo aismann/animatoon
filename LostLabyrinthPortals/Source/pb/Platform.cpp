@@ -26,7 +26,7 @@ static const std::string* resLookup(const std::string& path)
 
 void Platform::setResources(std::unordered_map<std::string, std::string>&& files, std::vector<std::string>&& names)
 {
-    g_res = std::move(files);
+    g_res     = std::move(files);
     _resNames = std::move(names);
 }
 
@@ -214,12 +214,12 @@ void Platform::setGlyphWidths(int font, const std::vector<float>& widths, float 
 float Platform::textWidth(const std::string& s) const
 {
     const auto& g = _glyph[_font];
-    float w = 0;
+    float w       = 0;
     for (size_t i = 0; i < s.size();)
     {
         unsigned char c = (unsigned char)s[i];
-        unsigned cp = c;
-        size_t len = 1;
+        unsigned cp     = c;
+        size_t len      = 1;
         if (c >= 0xF0 && i + 3 < s.size())
             cp = ((c & 7) << 18) | ((s[i + 1] & 0x3F) << 12) | ((s[i + 2] & 0x3F) << 6) | (s[i + 3] & 0x3F), len = 4;
         else if (c >= 0xE0 && i + 2 < s.size())
@@ -244,22 +244,31 @@ void Platform::clearScreen(uint32_t color)
     _backClear = color;
 }
 
-void Platform::blit(int sheet, int sx, int sy, int sw, int sh, float x, float y, int alpha, bool opaque, float dw,
+void Platform::blit(int sheet,
+                    int sx,
+                    int sy,
+                    int sw,
+                    int sh,
+                    float x,
+                    float y,
+                    int alpha,
+                    bool opaque,
+                    float dw,
                     float dh)
 {
     Cmd c;
-    c.type = Cmd::Blit;
-    c.sheet = sheet;
-    c.sx = sx;
-    c.sy = sy;
-    c.sw = sw;
-    c.sh = sh;
-    c.x = x;
-    c.y = y;
-    c.alpha = (uint8_t)std::clamp(alpha, 0, 255);
+    c.type   = Cmd::Blit;
+    c.sheet  = sheet;
+    c.sx     = sx;
+    c.sy     = sy;
+    c.sw     = sw;
+    c.sh     = sh;
+    c.x      = x;
+    c.y      = y;
+    c.alpha  = (uint8_t)std::clamp(alpha, 0, 255);
     c.opaque = opaque;
-    c.w = dw;
-    c.h = dh;
+    c.w      = dw;
+    c.h      = dh;
     _back.push_back(std::move(c));
 }
 
@@ -272,11 +281,11 @@ void Platform::blitFull(int sheet, float x, float y, int alpha, bool opaque)
 void Platform::box(float x, float y, float w, float h, uint32_t color, int alpha)
 {
     Cmd c;
-    c.type = Cmd::Box;
-    c.x = x;
-    c.y = y;
-    c.w = w;
-    c.h = h;
+    c.type  = Cmd::Box;
+    c.x     = x;
+    c.y     = y;
+    c.w     = w;
+    c.h     = h;
     c.color = color;
     c.alpha = (uint8_t)std::clamp(alpha, 0, 255);
     _back.push_back(std::move(c));
@@ -285,11 +294,11 @@ void Platform::box(float x, float y, float w, float h, uint32_t color, int alpha
 void Platform::line(float x1, float y1, float x2, float y2, uint32_t color)
 {
     Cmd c;
-    c.type = Cmd::Line;
-    c.x = x1;
-    c.y = y1;
-    c.w = x2;
-    c.h = y2;
+    c.type  = Cmd::Line;
+    c.x     = x1;
+    c.y     = y1;
+    c.w     = x2;
+    c.h     = y2;
     c.color = color;
     _back.push_back(std::move(c));
 }
@@ -313,12 +322,12 @@ void Platform::text(float x, float y, const std::string& s, uint32_t fg, uint32_
     if (bg != 0)
         box(x, y, textWidth(s), textHeight(), bg);
     Cmd c;
-    c.type = Cmd::Text;
-    c.x = x;
-    c.y = y;
-    c.text = s;
+    c.type  = Cmd::Text;
+    c.x     = x;
+    c.y     = y;
+    c.text  = s;
     c.color = fg;
-    c.font = (uint8_t)_font;
+    c.font  = (uint8_t)_font;
     c.alpha = (uint8_t)std::clamp(alpha, 0, 255);
     _back.push_back(std::move(c));
 }
@@ -327,9 +336,9 @@ void Platform::flip()
 {
     std::unique_lock<std::mutex> lk(_mtx);
     checkQuit();
-    _front = _back;  // keep _back: drawing persists until clearScreen()
-    _frontClear = _backClear;
-    _frameReady = true;
+    _front          = _back;  // keep _back: drawing persists until clearScreen()
+    _frontClear     = _backClear;
+    _frameReady     = true;
     uint64_t target = ++_framesPublished;
     _cv.wait(lk, [&] { return _framesPresented >= target || _quit; });
     checkQuit();
@@ -349,7 +358,8 @@ void Platform::delayMs(int ms)
 uint32_t Platform::elapsedMs() const
 {
     static auto t0 = std::chrono::steady_clock::now();
-    return (uint32_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+    return (uint32_t)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0)
+        .count();
 }
 
 void Platform::requestScreenshot(const std::string& relPathWritable)
@@ -391,7 +401,7 @@ void Platform::examineMouse() {}
 int Platform::mouseWheel()
 {
     std::lock_guard<std::mutex> lk(_mtx);
-    int w = _wheelAccum;
+    int w       = _wheelAccum;
     _wheelAccum = 0;
     return w;
 }
@@ -411,6 +421,25 @@ std::vector<std::pair<std::string, float>> Platform::takeSounds()
     return v;
 }
 
+void Platform::setMusic(const std::string& resRelPath)
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    if (resRelPath == _music && !_musicChanged)
+        return;
+    _music        = resRelPath;
+    _musicChanged = true;
+}
+
+bool Platform::takeMusic(std::string& out)
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    if (!_musicChanged)
+        return false;
+    _musicChanged = false;
+    out           = _music;
+    return true;
+}
+
 // ------------------------------------------------------------------ main-thread side
 bool Platform::takeFrame(std::vector<Cmd>& out, uint32_t& clearColor)
 {
@@ -418,7 +447,7 @@ bool Platform::takeFrame(std::vector<Cmd>& out, uint32_t& clearColor)
     if (!_frameReady)
         return false;
     out.swap(_front);
-    clearColor = _frontClear;
+    clearColor  = _frontClear;
     _frameReady = false;
     return true;
 }
@@ -439,7 +468,7 @@ void Platform::onKey(int key, bool down)
     std::lock_guard<std::mutex> lk(_mtx);
     if (!down && _down[key])
     {
-        _relAccum[key] = true;
+        _relAccum[key]   = true;
         _relAccum[K_ALL] = true;
     }
     _down[key] = down;
@@ -449,8 +478,8 @@ void Platform::onMouse(int x, int y, bool left)
 {
     if (left && !_mouseLeft)
         _clicked = true;
-    _mouseX = x;
-    _mouseY = y;
+    _mouseX    = x;
+    _mouseY    = y;
     _mouseLeft = left;
 }
 
@@ -458,6 +487,95 @@ void Platform::onWheel(int delta)
 {
     std::lock_guard<std::mutex> lk(_mtx);
     _wheelAccum += delta;
+}
+
+// ------------------------------------------------------------------ list menu
+void Platform::listMenuOpen(const ListMenuSpec& spec)
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    if (!_list.open)
+    {
+        _listHover = -1;
+        _listClick = -1;
+    }
+    _list.open = true;
+    _list.spec = spec;
+    ++_list.contentVersion;
+}
+
+void Platform::listMenuSelect(int index, uint32_t highlightColor)
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    if (_list.selected != index || _list.highlightColor != highlightColor)
+    {
+        _list.selected       = index;
+        _list.highlightColor = highlightColor;
+        ++_list.selectVersion;
+    }
+}
+
+void Platform::listMenuScrollTo(int index)
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    _list.scrollIndex = index;
+    ++_list.scrollVersion;
+}
+
+void Platform::listMenuClose()
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    _list.open = false;
+    _list.spec.entries.clear();
+    _listHover = -1;
+    _listClick = -1;
+}
+
+int Platform::listMenuTakeHover()
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    int h      = _listHover;
+    _listHover = -1;
+    return h;
+}
+
+int Platform::listMenuTakeClick()
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    int c      = _listClick;
+    _listClick = -1;
+    return c;
+}
+
+bool Platform::takeListMenu(ListMenuState& io)
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    if (io.open == _list.open && io.contentVersion == _list.contentVersion &&
+        io.selectVersion == _list.selectVersion && io.scrollVersion == _list.scrollVersion)
+        return false;
+    if (io.contentVersion != _list.contentVersion)
+        io.spec = _list.spec;
+    io.open           = _list.open;
+    io.contentVersion = _list.contentVersion;
+    io.selectVersion  = _list.selectVersion;
+    io.scrollVersion  = _list.scrollVersion;
+    io.selected       = _list.selected;
+    io.highlightColor = _list.highlightColor;
+    io.scrollIndex    = _list.scrollIndex;
+    return true;
+}
+
+void Platform::onListMenuHover(int index)
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    if (_list.open)
+        _listHover = index;
+}
+
+void Platform::onListMenuClick(int index)
+{
+    std::lock_guard<std::mutex> lk(_mtx);
+    if (_list.open)
+        _listClick = index;
 }
 
 void Platform::requestQuit()

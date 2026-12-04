@@ -1,0 +1,10 @@
+{
+  "engine": "axmol",
+  "version": "3.0.0",
+  "channel": "local",
+  "platform": "android-armv7",
+  "configuration": "Debug",
+  "projectType": "cpp",
+  "advancedBuildEnabled": false,
+  "additionalBuildParameters": ""
+}

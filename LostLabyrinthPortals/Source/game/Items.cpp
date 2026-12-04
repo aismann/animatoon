@@ -2,6 +2,7 @@
 #include "game/Game.h"
 
 #include <cstdio>
+#include <iterator>
 #include <cstdlib>
 
 namespace ll
@@ -347,10 +348,38 @@ static void inventory_screen(cursor_struct& cursor, menu_struct& item_menu, int 
         p.line(637, bar_y + 1.f, 637, (float)(bar_y + bar_h), 0x222222);
         p.line(629, (float)(bar_y + bar_h), 637, (float)(bar_y + bar_h), 0x222222);
     }
+    draw_exit_button();
     item_menu.x = 434 + cursor.x * 32 + 16;
     item_menu.y = 32 + cursor.y * 32 + 16;
     display_menu(item_menu);
 }
+
+// entry of an open menu at game coordinates (same geometry as display_menu()), -1 = none
+static int menu_entry_at(const menu_struct& m, int x, int y)
+{
+    if (m.menu_open != 1 || x < m.x || x > m.x + m.width)
+        return -1;
+    int ey = m.y;
+    for (int i = 0; i < m.number_of_entries; ++i)
+    {
+        if (y >= ey && y <= ey + m.entry_height)
+            return i;
+        ey += m.entry_height + m.spacing + m.padding;
+    }
+    return -1;
+}
+
+// inventory grid cell at game coordinates (visible rows only)
+static bool inventory_cell_at(int x, int y, int& cx, int& cy)
+{
+    if (x < 434 || x >= 434 + INVENTORY_COLUMNS * 32 || y < 32 || y >= 32 + INVENTORY_ROWS * 32)
+        return false;
+    cx = (x - 434) / 32;
+    cy = (y - 32) / 32;
+    return true;
+}
+
+static void split_inventory_stacks();
 
 static item_in_inventory_struct* selected_item()
 {
@@ -364,6 +393,7 @@ static item_in_inventory_struct* selected_item()
 void open_inventory()
 {
     auto& p = P();
+    split_inventory_stacks();
     cursor_struct cursor;
     reset_cursor(cursor);
     cursor.x = current_character.inventory_cursor_x;
@@ -379,20 +409,121 @@ void open_inventory()
     item_menu.menu_open = 0;
     item_menu.entry_border = 0;
     item_menu.border = 1;
+    item_menu.use_mouse = 1;  // hover highlights the entry under the mouse (display_menu)
     bool key_lock = true, leave = false;
+    // mouse / touch state
+    int mouse_x = p.mouseX(), mouse_y = p.mouseY();
+    bool touch_active = false, touch_dragged = false;
+    int touch_origin_x = 0, touch_origin_y = 0, touch_drag_y = 0;
     int row_offset = 0;
     int item_type = 0;
+    // wait until no key is held any more (keys still down from opening this screen). Not "until a key is
+    // released": opened by mouse/touch (circle menu) no key is involved and the screen would hang here.
     do
     {
         p.examineKeyboard();
-        if (p.keyReleased(pb::K_ALL))
+        if (!p.keyPushed(pb::K_ALL))
             key_lock = false;
-        p.delayMs(5);
+        else
+            p.delayMs(5);
     } while (key_lock);
+    p.takeClick();
     while (!leave)
     {
         p.examineKeyboard();
         bool menu_open = item_menu.menu_open == 1;
+        // ---- mouse / touch: hover moves the cursor, a click/tap on the cursor cell opens the item menu
+        // (touch: first tap selects, second tap opens), a tap on a menu entry chooses it, a tap outside
+        // closes the menu, dragging the grid or the mouse wheel scrolls the rows
+        bool open_request = false, menu_choose = false;
+        {
+            const int mx = p.mouseX(), my = p.mouseY();
+            const bool down = p.mouseLeft();
+            const bool pressed = p.takeClick();
+            const bool moved = mx != mouse_x || my != mouse_y;
+            mouse_x = mx;
+            mouse_y = my;
+            item_menu.mouse_x = mx;
+            item_menu.mouse_y = my;
+            const int max_row_offset = imax(0, ((int)inventory.size() - 31) / 6);
+            int cx = 0, cy = 0;
+            if (moved && !down && !menu_open && inventory_cell_at(mx, my, cx, cy))
+            {
+                cursor.x = cx;
+                cursor.y = cy;
+            }
+            if (pressed)
+            {
+                touch_active = true;
+                touch_dragged = false;
+                touch_origin_x = mx;
+                touch_origin_y = touch_drag_y = my;
+            }
+            if (touch_active && down && !menu_open && inventory_cell_at(touch_origin_x, touch_origin_y, cx, cy))
+            {
+                const int dy = my - touch_drag_y;
+                if (dy <= -32 && row_offset < max_row_offset)
+                {
+                    ++row_offset;
+                    touch_drag_y -= 32;
+                }
+                else if (dy >= 32 && row_offset > 0)
+                {
+                    --row_offset;
+                    touch_drag_y += 32;
+                }
+                if (my - touch_origin_y > 12 || touch_origin_y - my > 12)
+                    touch_dragged = true;
+            }
+            if (touch_active && !down)  // released: a tap unless it was a drag
+            {
+                touch_active = false;
+                const int tx = touch_origin_x, ty = touch_origin_y;
+                if (!touch_dragged && exit_button_hit(tx, ty))
+                    leave = true;  // close button = Esc
+                else if (!touch_dragged)
+                {
+                    if (menu_open)
+                    {
+                        int e = menu_entry_at(item_menu, tx, ty);
+                        if (e >= 0)
+                        {
+                            item_menu.selected_entry = e;
+                            menu_choose = true;
+                        }
+                        else
+                        {
+                            item_menu.menu_open = 0;
+                            item_menu.selected_entry = 0;
+                            menu_open = false;
+                        }
+                    }
+                    else if (inventory_cell_at(tx, ty, cx, cy))
+                    {
+                        if (cx == cursor.x && cy == cursor.y)
+                            open_request = true;
+                        else
+                        {
+                            cursor.x = cx;
+                            cursor.y = cy;
+                        }
+                    }
+                    else if (tx >= 626 && ty >= 32 && ty < 32 + INVENTORY_ROWS * 32 && inventory.size() > 36)
+                    {
+                        // scroll bar: upper half one row up, lower half one row down
+                        if (ty < 32 + INVENTORY_ROWS * 16)
+                            row_offset = imax(0, row_offset - 1);
+                        else
+                            row_offset = imin(max_row_offset, row_offset + 1);
+                    }
+                }
+            }
+            const int wheel = p.mouseWheel();
+            if (!menu_open && wheel < 0 && row_offset < max_row_offset)
+                ++row_offset;
+            else if (!menu_open && wheel > 0 && row_offset > 0)
+                --row_offset;
+        }
         if (p.keyReleased(pb::K_ESCAPE))
             leave = true;
         if (p.keyPushed(pb::K_LEFT) && !key_lock && cursor.x > 0 && !menu_open)
@@ -448,7 +579,7 @@ void open_inventory()
                 item_menu.selected_entry = 0;
             key_lock = true;
         }
-        if (p.keyPushed(pb::K_RETURN) && item_menu.menu_open == 0 && !key_lock)
+        if (((p.keyPushed(pb::K_RETURN) && !key_lock) || open_request) && item_menu.menu_open == 0)
         {
             bool found = false;
             if (auto* it = selected_item())
@@ -474,14 +605,14 @@ void open_inventory()
                 item_menu.menu_open = 1;
                 found = true;
             }
-            if (!found)
+            if (!found && !open_request)
             {
                 leave = true;
                 cursor.x = cursor.y = 0;
             }
             key_lock = true;
         }
-        if (p.keyPushed(pb::K_RETURN) && item_menu.menu_open == 1 && !key_lock)
+        if (((p.keyPushed(pb::K_RETURN) && !key_lock) || menu_choose) && item_menu.menu_open == 1)
         {
             if (auto* it = selected_item())
                 item_type = it->type;
@@ -582,37 +713,34 @@ void open_inventory()
 }
 
 // ================================================================ add / remove items
+// every item gets its own inventory slot (no stacking): splits old stacks, e.g. from a savegame
+static void split_inventory_stacks()
+{
+    for (auto it = inventory.begin(); it != inventory.end(); ++it)
+        while (it->amount > 1)
+        {
+            item_in_inventory_struct one = *it;
+            one.amount   = 1;
+            one.equipped = 0;
+            one.selected = 0;
+            --it->amount;
+            inventory.insert(std::next(it), one);
+        }
+}
+
 void character_gets_item(int type, int amount, int fuel, int magic_bonus_)
 {
     if (fuel == -1)
         fuel = item_db[type].fuel_randomized == 1 ? rnd(imax(1, item_db[type].fuel) - 1) + 1 : item_db[type].fuel;
     if (magic_bonus_ == -1)
         magic_bonus_ = item_db[type].artefact == 1 ? magic_bonus() : 0;
-    if (preferences.stack_items)
-    {
-        // stacking enabled (config/preferences.xml: stack_items="yes"): identical items share a slot
-        for (auto& it : inventory)
-            if (it.type == type && it.fuel == fuel && it.magic_bonus == magic_bonus_)
-            {
-                it.amount += imax(1, amount);
-                return;
-            }
-        item_in_inventory_struct n;
-        n.type = type;
-        n.amount = imax(1, amount);
-        n.fuel = fuel;
-        n.magic_bonus = magic_bonus_;
-        inventory.push_back(n);
-        return;
-    }
-    // default: every item holds its own inventory slot; `amount` copies are added
-    int count = imax(1, amount);
-    for (int i = 0; i < count; ++i)
+    // each item is held separately: `amount` items -> `amount` slots with amount 1
+    for (int i = 0; i < imax(1, amount); ++i)
     {
         item_in_inventory_struct n;
-        n.type = type;
-        n.amount = 1;
-        n.fuel = fuel;
+        n.type        = type;
+        n.amount      = 1;
+        n.fuel        = fuel;
         n.magic_bonus = magic_bonus_;
         inventory.push_back(n);
     }
@@ -739,6 +867,8 @@ static void pickup_item_screen(cursor_struct& cursor, int xpos, int ypos)
         if (cursor.x == x && cursor.y == y)
             p.blit(sheets[SPRITE_CURSOR], cursor.frame * 32, 0, 32, 32, px, py);
     }
+    draw_exit_button();
+    draw_ok_button();  // confirm the pickup by click/tap (= Return)
 }
 
 int pickup_items(int xpos, int ypos)
@@ -762,12 +892,17 @@ int pickup_items(int xpos, int ypos)
     cursor_struct cursor;
     reset_cursor(cursor);
     cursor.x = cursor.y = 0;
+    int pick_mouse_x = p.mouseX(), pick_mouse_y = p.mouseY();
+    p.takeClick();
+    // wait until no key is held any more (keys still down from opening this screen). Not "until a key is
+    // released": opened by mouse/touch (circle menu) no key is involved and the screen would hang here.
     do
     {
         p.examineKeyboard();
-        if (p.keyReleased(pb::K_ALL))
+        if (!p.keyPushed(pb::K_ALL))
             key_lock = false;
-        p.delayMs(5);
+        else
+            p.delayMs(5);
     } while (key_lock);
     while (!leave)
     {
@@ -810,6 +945,39 @@ int pickup_items(int xpos, int ypos)
                 if (it.xpos == xpos && it.ypos == ypos)
                     it.selected_for_pickup = it.selected_for_pickup == 1 ? 0 : 1;
             key_lock = true;
+        }
+        // ---- mouse / touch: hover moves the cursor, a click/tap on an item toggles it for pickup (like Space);
+        // confirm with the OK button next to X (or Return / controller OK)
+        {
+            const int mx = p.mouseX(), my = p.mouseY();
+            const bool pressed = p.takeClick();
+            const bool moved = mx != pick_mouse_x || my != pick_mouse_y;
+            pick_mouse_x = mx;
+            pick_mouse_y = my;
+            int cx = 0, cy = 0;
+            if (pressed && exit_button_hit(mx, my))
+            {
+                leave = true;  // close button = Esc
+                esc = true;
+            }
+            else if (pressed && ok_button_hit(mx, my))
+                leave = true;  // OK button = Return: pick up the selected items
+            if ((moved || pressed) && inventory_cell_at(mx, my, cx, cy))
+            {
+                cursor.x = cx;
+                cursor.y = cy;
+                if (pressed)
+                {
+                    int cell = 0;
+                    for (auto& it : item_on_map)
+                        if (it.xpos == xpos && it.ypos == ypos)
+                        {
+                            if (cell == cy * 6 + cx)
+                                it.selected_for_pickup = it.selected_for_pickup == 1 ? 0 : 1;
+                            ++cell;
+                        }
+                }
+            }
         }
         if (p.keyPushed(pb::K_RETURN) && !key_lock)
         {

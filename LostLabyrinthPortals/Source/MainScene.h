@@ -2,10 +2,14 @@
 #pragma once
 
 #include <array>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "axmol/axmol.h"
 #include "pb/Platform.h"
+#include "MobileController.h"
+#include "ListMenuView.h"
 
 class MainScene : public ax::Scene
 {
@@ -27,6 +31,7 @@ private:
     void present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor);
     ax::Sprite* nextSprite();
     ax::Label* nextLabel(int font);
+    void setupController();
 
     ax::Node* _layer = nullptr;
     ax::LayerColor* _background = nullptr;
@@ -37,10 +42,30 @@ private:
     std::vector<ax::Texture2D*> _textures;  // per sheet
     ax::Texture2D* _white = nullptr;
     std::array<ax::DrawNode*, pb::SHAPE_COUNT> _shapes{};  // vector graphics for pb::Cmd::Shape (e.g. body outline)
+    ListMenuView* _listMenu = nullptr;  // scrollable menu lists (ui::ListView), e.g. Eigenschaften
     int _z = 0;
+    int _musicId = -1;  // AudioEngine id of the looping background music, -1 = none
     bool _started = false;
     bool _altDown = false;
 
     ax::EventListenerKeyboard* _keyboard = nullptr;
     ax::PointerEventListener* _pointer = nullptr;
+
+    // on-screen controller (shown on Android/iOS, hidden on desktop): drives the same
+    // pb::Platform::onKey() calls as the keyboard does on Windows
+    MobileController* _pad = nullptr;
+    ax::Node* _padLabels   = nullptr;
+    bool _padDir[4]        = {false, false, false, false};  // Up, Down, Left, Right as last sent
+    std::unordered_set<intptr_t> _gamePointers;            // pointers whose down went to the game
+    // keyboard feedback: keys held on the physical keyboard light up the matching controller button
+    struct KeyMark
+    {
+        ax::Vec2 center;
+        float radius = 0;    // > 0: round button
+        ax::Rect rect;       // radius == 0: d-pad arrow
+    };
+    std::unordered_map<int, KeyMark> _keyMarks;  // pb key -> where it sits on the controller
+    std::unordered_set<int> _kbDown;             // pb keys currently held on the keyboard
+    ax::DrawNode* _kbHighlight = nullptr;
+    void redrawKeyboardHighlight();
 };

@@ -22,6 +22,7 @@ void init_character(char_struct& c)
     c.frame = 0;
     c.map_filename = "map_start.xml";
     c.inventory_cursor_x = c.inventory_cursor_y = 0;
+    c.last_used_power_id = 0;
     for (int i = 0; i < MAX_NUMBER_OF_ABILITIES; ++i)
     {
         ability_struct a;
@@ -300,6 +301,7 @@ void save_character(char_struct& c, const std::string& path)
     m->set("frame", str(c.frame));
     m->set("map_filename", file_part(c.map_filename));
     m->set("inventory_cursor_x", str(c.inventory_cursor_x));
+    m->set("last_used_power_id", str(c.last_used_power_id));
     m->set("inventory_cursor_y", str(c.inventory_cursor_y));
     for (int i = 1; i < MAX_NUMBER_OF_ABILITIES; ++i)
     {
@@ -375,6 +377,7 @@ void load_character(char_struct& c, const std::string& path)
         else if (a.first == "frame") c.frame = (int)val(v);
         else if (a.first == "map_filename") c.map_filename = file_part(v);
         else if (a.first == "inventory_cursor_x") c.inventory_cursor_x = (int)val(v);
+        else if (a.first == "last_used_power_id") c.last_used_power_id = (int)val(v);
         else if (a.first == "inventory_cursor_y") c.inventory_cursor_y = (int)val(v);
     }
     for (auto& n : m->children)
@@ -419,14 +422,8 @@ void load_character(char_struct& c, const std::string& path)
             it.selected = n->attrOr("selected") == "yes";
             it.fuel = (int)val(n->attrOr("fuel", "0"));
             it.magic_bonus = (int)val(n->attrOr("magic_bonus", "0"));
-            // older savegames stacked identical items: split them into one slot per item
-            for (int n2 = 0; n2 < (preferences.stack_items ? 1 : imax(1, it.amount)) && it.type > 0; ++n2)
-            {
-                item_in_inventory_struct one = it;
-                one.amount = preferences.stack_items ? it.amount : 1;
-                one.equipped = n2 == 0 ? it.equipped : 0;
-                inventory.push_back(one);
-            }
+            if (it.type > 0)
+                inventory.push_back(it);
         }
         else if (n->name == "item_identification")
         {
@@ -623,9 +620,10 @@ void character_info_screen()
     }
     for (auto& t : tiles)
         draw_sheet_tile(SPRITE_ABILITIES, t.tile, (float)t.x, (float)t.y, false);
-    // body outline: DrawNode vector graphic (BodyShape.cpp) instead of the old silhouette image,
-    // same place and size as Body.png was blitted (quarter of the 379 x 811 image)
+    // body outline: DrawNode vector graphic (BodyShape.cpp) instead of graphics/Body.png,
+    // same place and size as the old blit (quarter of the 379 x 811 image)
     p.shape(pb::SHAPE_BODY, 410, 100, pb::BODY_SHAPE_W / 4, pb::BODY_SHAPE_H / 4);
+    draw_exit_button();
 }
 
 int abilities_available_for_xp()
@@ -637,12 +635,66 @@ int abilities_available_for_xp()
     return rc;
 }
 
+// abilities that can be raised with experience, in list order
+static std::vector<int> xp_ability_ids()
+{
+    std::vector<int> ids;
+    for (int i = 1; i < MAX_NUMBER_OF_ABILITIES; ++i)
+        if (!ability_db[i].name.empty() && ability_db[i].xp == 1)
+            ids.push_back(i);
+    return ids;
+}
+
+// Fills the left column of the experience screen as a scrollable menu list (ax::ui::ListView on the
+// Axmol side, see ListMenuView). Called again after every pick, because "capped" / "not available" change.
+static void experience_list_open()
+{
+    auto& p                = P();
+    const int column_width = 300;
+    pb::ListMenuSpec spec;
+    spec.x         = 20;
+    spec.y         = EXPERIENCE_SCREEN_ABILITIES_TOP_BORDER;
+    spec.w         = column_width - 6;  // list + scroll bar end at x = 314 like the old hand-drawn bar
+    spec.h         = 32.f * (EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN + 1);
+    spec.rowHeight = 32;
+    spec.textX     = (float)(EXPERIENCE_SCREEN_ABILITIES_LEFT_BORDER - 20);
+    const int cols = imax(1, tile_columns[SPRITE_ABILITIES]);
+    for (int i : xp_ability_ids())
+    {
+        pb::ListMenuEntry e;
+        const int tile = ability_db[i].tile;
+        e.sheet        = sheets[SPRITE_ABILITIES];
+        e.sx           = (tile % cols) * 32;
+        e.sy           = (tile / cols) * 32;
+        e.sw = e.sh = 32;
+        std::string text = ability_db[i].name_display;
+        if (ability_available(i) == 0)
+            text += " (" + message_list[MESSAGE_NOT_AVAILABLE] + ")";
+        else if (ability_capped(i) == 1)
+            text += " (" + message_list[MESSAGE_CAPPED] + ")";
+        p.setFont(pb::FONT_VERDANA_BOLD);
+        e.title     = shorten_text(text, column_width - 48);
+        e.titleFont = pb::FONT_VERDANA_BOLD;
+        p.setFont(pb::FONT_VERDANA);
+        e.subtitle      = shorten_text(ability_bonus_text(i), column_width - 48);
+        e.subtitleFont  = pb::FONT_VERDANA;
+        e.titleColor    = ability_db[i].color;
+        e.subtitleColor = ability_db[i].color;
+        spec.entries.push_back(std::move(e));
+    }
+    p.listMenuOpen(spec);
+}
+
+// Draws the experience screen. The ability list itself is the ListView overlay (experience_list_open());
+// here only the frame, the divider and the details of the selected ability are drawn.
+// `offset` is no longer used (the ListView scrolls itself), it is kept for the declaration in Game.h.
 int experience_screen(int selected_entry, int number_of_entries, int offset, const std::string& title,
                       uint32_t selected_entry_color)
 {
+    (void)number_of_entries;
+    (void)offset;
     auto& p = P();
-    int rc = 0, frame = 0, gain_power_tile_y = 0, selected_ability_id = 0, bonus2 = 0;
-    const int column_width = 300;
+    int rc = 0, frame = 0, gain_power_tile_y = 0, bonus2 = 0;
     draw_standard_frame(title);
     for (int i = 3; i <= 28; ++i)
     {
@@ -650,141 +702,93 @@ int experience_screen(int selected_entry, int number_of_entries, int offset, con
         if (++frame > 4)
             frame = 0;
     }
-    if (selected_entry - offset <= EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN)
-        p.box(20, (float)(EXPERIENCE_SCREEN_ABILITIES_TOP_BORDER + (selected_entry - offset) * 32), column_width - 8.f, 32,
-              selected_entry_color);
-    int row = -offset;
-    for (int i = 1; i < MAX_NUMBER_OF_ABILITIES; ++i)
-        if (!ability_db[i].name.empty() && ability_db[i].xp == 1)
-        {
-            if (row >= 0 && row <= EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN)
-            {
-                draw_sheet_tile(SPRITE_ABILITIES, ability_db[i].tile, 20,
-                                (float)(EXPERIENCE_SCREEN_ABILITIES_TOP_BORDER + row * 32));
-                if (row == selected_entry - offset)
-                {
-                    rc = i;
-                    draw_sheet_tile(SPRITE_ABILITIES, ability_db[i].tile, 338, 50, false);
-                }
-            }
-            ++row;
-        }
-    row = -offset;
-    for (int i = 1; i < MAX_NUMBER_OF_ABILITIES; ++i)
+    p.listMenuSelect(selected_entry, selected_entry_color);
+    draw_exit_button();
+
+    const std::vector<int> ids = xp_ability_ids();
+    if (selected_entry < 0 || selected_entry >= (int)ids.size())
+        return 0;
+    const int i = ids[(size_t)selected_entry];
+    rc          = i;
+    std::string text;
+    draw_sheet_tile(SPRITE_ABILITIES, ability_db[i].tile, 338, 50, false);
+    p.setFont(pb::FONT_VERDANA_BOLD);
+    p.text(372, 58, ability_db[i].name_display, ability_db[i].color);
+    p.setFont(pb::FONT_VERDANA);
+    int text_y = 82;
+    for (int j = 0; j < MAX_NUMBER_OF_ATTRIBUTE_BONI; ++j)
     {
-        if (ability_db[i].name.empty() || ability_db[i].xp != 1)
-            continue;
-        if (row >= 0 && row <= EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN)
+        int attribute = ability_db[i].attribute_bonus[j].attribute;
+        int bonus     = ability_db[i].attribute_bonus[j].bonus;
+        if (attribute == i)
+            bonus2 = bonus;
+        if (attribute > 0 && ability_db[i].attribute_bonus[j].displayed == 1)
         {
-            std::string text = ability_db[i].name_display;
-            if (ability_available(i) == 0)
-                text += " (" + message_list[MESSAGE_NOT_AVAILABLE] + ")";
-            else if (ability_capped(i) == 1)
-                text += " (" + message_list[MESSAGE_CAPPED] + ")";
-            p.setFont(pb::FONT_VERDANA_BOLD);
-            text = shorten_text(text, column_width - 48);
-            const float ry = (float)(EXPERIENCE_SCREEN_ABILITIES_TOP_BORDER + row * 32);
-            p.text((float)EXPERIENCE_SCREEN_ABILITIES_LEFT_BORDER, ry, text, ability_db[i].color);
-            if (row == selected_entry - offset)
-                p.text(372, 58, ability_db[i].name_display, ability_db[i].color);
-            p.setFont(pb::FONT_VERDANA);
-            text = shorten_text(ability_bonus_text(i), column_width - 48);
-            p.text((float)EXPERIENCE_SCREEN_ABILITIES_LEFT_BORDER, ry + 16, text, ability_db[i].color);
-            if (row == selected_entry - offset)
-            {
-                int text_y = 82;
-                bonus2 = 0;
-                selected_ability_id = i;
-                for (int j = 0; j < MAX_NUMBER_OF_ATTRIBUTE_BONI; ++j)
-                {
-                    int attribute = ability_db[i].attribute_bonus[j].attribute;
-                    int bonus = ability_db[i].attribute_bonus[j].bonus;
-                    if (attribute == i)
-                        bonus2 = bonus;
-                    if (attribute > 0 && ability_db[i].attribute_bonus[j].displayed == 1)
-                    {
-                        text = ability_db[attribute].name_display + "+" + str(bonus);
-                        if (ability_db[attribute].percentage == 1)
-                            text += "%";
-                        text += " (" + message_list[MESSAGE_CURRENT_VALUE] + ": " +
-                                str(current_character.ability[attribute].attribute_max_value) + ")";
-                        p.text(340, (float)text_y, shorten_text(text, 300), ability_db[attribute].color);
-                        text_y += 16;
-                    }
-                }
-                for (int j = 0; j < MAX_NUMBER_OF_ABILITY_CAPS; ++j)
-                {
-                    const auto& cp = ability_db[i].ability_cap[j];
-                    if (cp.ability > 0)
-                    {
-                        text = ability_db[cp.ability].name_display;
-                        int cap = current_character.ability[cp.ability].attribute_max_value;
-                        if (cp.multiplier > 1)
-                        {
-                            text += " x " + str(cp.multiplier);
-                            cap = cap * cp.multiplier;
-                        }
-                        else if (cp.divisor > 1)
-                        {
-                            text += " / " + str(cp.divisor);
-                            cap = cap / cp.divisor;
-                        }
-                        if (cp.bonus > 0)
-                        {
-                            text += " + " + str(cp.bonus);
-                            cap += cp.bonus;
-                        }
-                        text = message_list[MESSAGE_CAPPED_AT] + " " + str(cap) + " (" + text + ")";
-                        p.text(340, (float)text_y, shorten_text(text, 300), ability_db[cp.ability].color);
-                        text_y += 16;
-                    }
-                }
-                for (int j = 0; j < MAX_NUMBER_OF_ABILITY_REQUIREMENTS; ++j)
-                {
-                    const auto& rq = ability_db[i].ability_requirement[j];
-                    if (rq.attribute > 0)
-                    {
-                        text = message_list[MESSAGE_REQUIRED] + ": " + ability_db[rq.attribute].name_display + " " +
-                               str(rq.value) + "+";
-                        p.text(340, (float)text_y, shorten_text(text, 300), ability_db[rq.attribute].color);
-                        text_y += 16;
-                    }
-                }
-                if (!ability_db[i].description.empty())
-                {
-                    text_y += wrap_text(340, text_y, ability_db[i].description, 240, 12, 0xffffff) * 12;
-                    text_y += 16;
-                }
-                for (int j = 0; j < MAX_NUMBER_OF_POWERS; ++j)
-                    if (power_available(j) == 0 && power_available(j, i, bonus2) == 1)
-                    {
-                        if (gain_power_tile_y == 0)
-                            gain_power_tile_y = text_y;
-                        p.text(378, (float)text_y, message_list[MESSAGE_NEW_POWER] + ":", rgb(255, 100, 0));
-                        text_y += 12;
-                        p.text(378, (float)text_y, shorten_text(power_db[j].name, 300), 0xffffff);
-                        text_y += 26;
-                    }
-            }
+            text = ability_db[attribute].name_display + "+" + str(bonus);
+            if (ability_db[attribute].percentage == 1)
+                text += "%";
+            text += " (" + message_list[MESSAGE_CURRENT_VALUE] + ": " +
+                    str(current_character.ability[attribute].attribute_max_value) + ")";
+            p.text(340, (float)text_y, shorten_text(text, 300), ability_db[attribute].color);
+            text_y += 16;
         }
-        ++row;
     }
-    if (number_of_entries > EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN)
+    for (int j = 0; j < MAX_NUMBER_OF_ABILITY_CAPS; ++j)
     {
-        p.box(300, (float)EXPERIENCE_SCREEN_ABILITIES_TOP_BORDER, 14, 384, rgb(125, 75, 0));
-        p.box(301, EXPERIENCE_SCREEN_ABILITIES_TOP_BORDER + 1.f, 12, 382, 0);
-        float bar_entry_height = 384.f / (float)imax(1, number_of_entries - 1);
-        int bar_y = (int)(offset * bar_entry_height) + EXPERIENCE_SCREEN_ABILITIES_TOP_BORDER + 2;
-        int bar_height = (int)(bar_entry_height * EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN) - 2;
-        p.box(302, (float)bar_y, 10, (float)bar_height, rgb(255, 150, 0));
-        p.line(302, (float)bar_y, 302, (float)(bar_y + bar_height - 2), rgb(255, 200, 125));
-        p.line(303, (float)bar_y, 311, (float)bar_y, rgb(255, 200, 125));
-        p.line(311, (float)bar_y, 311, (float)(bar_y + bar_height - 2), rgb(125, 75, 0));
-        p.line(303, (float)(bar_y + bar_height - 1), 311, (float)(bar_y + bar_height - 1), rgb(125, 75, 0));
+        const auto& cp = ability_db[i].ability_cap[j];
+        if (cp.ability > 0)
+        {
+            text    = ability_db[cp.ability].name_display;
+            int cap = current_character.ability[cp.ability].attribute_max_value;
+            if (cp.multiplier > 1)
+            {
+                text += " x " + str(cp.multiplier);
+                cap = cap * cp.multiplier;
+            }
+            else if (cp.divisor > 1)
+            {
+                text += " / " + str(cp.divisor);
+                cap = cap / cp.divisor;
+            }
+            if (cp.bonus > 0)
+            {
+                text += " + " + str(cp.bonus);
+                cap += cp.bonus;
+            }
+            text = message_list[MESSAGE_CAPPED_AT] + " " + str(cap) + " (" + text + ")";
+            p.text(340, (float)text_y, shorten_text(text, 300), ability_db[cp.ability].color);
+            text_y += 16;
+        }
     }
+    for (int j = 0; j < MAX_NUMBER_OF_ABILITY_REQUIREMENTS; ++j)
+    {
+        const auto& rq = ability_db[i].ability_requirement[j];
+        if (rq.attribute > 0)
+        {
+            text = message_list[MESSAGE_REQUIRED] + ": " + ability_db[rq.attribute].name_display + " " +
+                   str(rq.value) + "+";
+            p.text(340, (float)text_y, shorten_text(text, 300), ability_db[rq.attribute].color);
+            text_y += 16;
+        }
+    }
+    if (!ability_db[i].description.empty())
+    {
+        text_y += wrap_text(340, text_y, ability_db[i].description, 240, 12, 0xffffff) * 12;
+        text_y += 16;
+    }
+    for (int j = 0; j < MAX_NUMBER_OF_POWERS; ++j)
+        if (power_available(j) == 0 && power_available(j, i, bonus2) == 1)
+        {
+            if (gain_power_tile_y == 0)
+                gain_power_tile_y = text_y;
+            p.text(378, (float)text_y, message_list[MESSAGE_NEW_POWER] + ":", rgb(255, 100, 0));
+            text_y += 12;
+            p.text(378, (float)text_y, shorten_text(power_db[j].name, 300), 0xffffff);
+            text_y += 26;
+        }
     if (gain_power_tile_y > 0)
         for (int j = 0; j < MAX_NUMBER_OF_POWERS; ++j)
-            if (power_available(j) == 0 && power_available(j, selected_ability_id, bonus2) == 1)
+            if (power_available(j) == 0 && power_available(j, i, bonus2) == 1)
             {
                 draw_sheet_tile(SPRITE_POWERS, power_db[j].tile, 340, (float)gain_power_tile_y, false);
                 gain_power_tile_y += 38;
@@ -794,12 +798,11 @@ int experience_screen(int selected_entry, int number_of_entries, int offset, con
 
 void experience(int experience_points, int game_start)
 {
-    auto& p = P();
+    auto& p          = P();
     int remaining_xp = experience_points;
     bool key_lock = true, esc = false;
-    int selected_entry = 0, offset = 0, mouse_x = 0, mouse_y = 0;
+    int selected_entry      = 0;
     int selected_ability_id = 0;
-    bool mouse_over_entry = false;
     do
     {
         p.examineKeyboard();
@@ -809,77 +812,101 @@ void experience(int experience_points, int game_start)
             p.delayMs(5);
     } while (key_lock);
     p.takeClick();
+
+    // the ability list is a ListView overlay while this screen is open (also closed on QuitException)
+    struct ListMenuGuard
+    {
+        ~ListMenuGuard() { P().listMenuClose(); }
+    } list_menu_guard;
+    experience_list_open();
+    p.listMenuScrollTo(selected_entry);
+    p.listMenuTakeHover();
+    p.listMenuTakeClick();
+
     while (remaining_xp > 0 && !esc)
     {
-        bool finished = false;
+        bool finished     = false;
         std::string title = game_start == 1 ? message_list[MESSAGE_CHOOSE_STARTING_ABILITIES]
                                             : message_list[MESSAGE_YOU_GAIN_SOME_EXPERIENCE];
         title += " (" + str(remaining_xp) + ")";
         int number_of_entries = abilities_available_for_xp();
-        selected_ability_id = experience_screen(selected_entry, number_of_entries, offset, title);
+        selected_ability_id   = experience_screen(selected_entry, number_of_entries, 0, title);
         p.flip();
         while (!finished && !esc)
         {
-            bool update_screen = false;
+            bool update_screen = false, confirm = false;
             p.examineKeyboard();
-            bool clicked = p.takeClick();
-            int mouse_x_new = p.mouseX(), mouse_y_new = p.mouseY();
-            bool mouse_moved = mouse_x_new != mouse_x || mouse_y_new != mouse_y;
-            mouse_x = mouse_x_new;
-            mouse_y = mouse_y_new;
+            // clicks on the list arrive through listMenuTakeClick(); a click elsewhere can only be the close button
+            if (p.takeClick() && exit_button_hit(p.mouseX(), p.mouseY()))
+            {
+                finished = true;
+                esc      = true;
+            }
+            const int old_entry = selected_entry;
             if (p.keyReleased(pb::K_ESCAPE))
             {
                 finished = true;
-                esc = true;
+                esc      = true;
             }
             if (p.keyPushed(pb::K_DOWN) && !key_lock && selected_entry < number_of_entries - 1)
             {
                 ++selected_entry;
-                if (selected_entry > EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN)
-                    offset = selected_entry - EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN;
-                update_screen = true;
                 key_lock = true;
             }
             if (p.keyPushed(pb::K_UP) && !key_lock && selected_entry > 0)
             {
                 --selected_entry;
-                if (selected_entry < EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN)
-                    offset = 0;
-                update_screen = true;
                 key_lock = true;
             }
+            if (p.keyPushed(pb::K_PAGE_DOWN) && !key_lock)
+            {
+                selected_entry = imin(number_of_entries - 1, selected_entry + EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN);
+                key_lock       = true;
+            }
+            if (p.keyPushed(pb::K_PAGE_UP) && !key_lock)
+            {
+                selected_entry = imax(0, selected_entry - EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN);
+                key_lock       = true;
+            }
+            // wheel outside the list moves the selection; over the list the ListView scrolls by itself
             int wheel = p.mouseWheel();
-            if (wheel < 0 && offset < number_of_entries - EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN - 1)
+            if (wheel < 0 && selected_entry < number_of_entries - 1)
+                ++selected_entry;
+            else if (wheel > 0 && selected_entry > 0)
+                --selected_entry;
+            if (selected_entry != old_entry)
             {
-                ++offset;
+                p.listMenuScrollTo(selected_entry);
                 update_screen = true;
-                key_lock = true;
-                mouse_moved = true;
             }
-            else if (wheel > 0 && offset > 0)
+            // mouse hover selects (as before)
+            int hover = p.listMenuTakeHover();
+            if (hover >= 0 && hover < number_of_entries && hover != selected_entry)
             {
-                --offset;
-                update_screen = true;
-                key_lock = true;
-                mouse_moved = true;
+                selected_entry = hover;
+                update_screen  = true;
             }
-            if (mouse_moved)
+            // click / tap: on the selected entry it confirms, otherwise it selects first (touch: tap twice)
+            int click = p.listMenuTakeClick();
+            if (click >= 0 && click < number_of_entries)
             {
-                mouse_over_entry = false;
-                if (mouse_x >= EXPERIENCE_SCREEN_ABILITIES_LEFT_BORDER && mouse_x <= 300 && mouse_y >= 50 &&
-                    mouse_y <= 432)
+                if (click == selected_entry && !update_screen)
+                    confirm = true;
+                else
                 {
-                    selected_entry = (mouse_y - 50) / 32 + offset;
-                    update_screen = true;
-                    key_lock = true;
-                    mouse_over_entry = true;
+                    selected_entry = click;
+                    update_screen  = true;
                 }
             }
-            if (selected_entry < offset)
-                selected_entry = offset;
             if (selected_entry > number_of_entries - 1)
                 selected_entry = imax(0, number_of_entries - 1);
-            if ((p.keyPushed(pb::K_RETURN) && !key_lock) || (clicked && mouse_over_entry))
+            if (update_screen)
+            {
+                selected_ability_id = experience_screen(selected_entry, number_of_entries, 0, title);
+                p.flip();
+                update_screen = false;
+            }
+            if ((p.keyPushed(pb::K_RETURN) && !key_lock) || confirm)
             {
                 if (selected_ability_id > 0 && selected_ability_id < MAX_NUMBER_OF_ABILITIES - 1)
                 {
@@ -888,7 +915,7 @@ void experience(int experience_points, int game_start)
                         for (int i = 0; i < MAX_NUMBER_OF_ATTRIBUTE_BONI; ++i)
                         {
                             int attribute = ability_db[selected_ability_id].attribute_bonus[i].attribute;
-                            int bonus = ability_db[selected_ability_id].attribute_bonus[i].bonus;
+                            int bonus     = ability_db[selected_ability_id].attribute_bonus[i].bonus;
                             if (attribute > 0)
                             {
                                 auto& a = current_character.ability[attribute];
@@ -896,21 +923,22 @@ void experience(int experience_points, int game_start)
                                 a.attribute_current_value += bonus;
                                 a.ability_value += 1;
                             }
-                            experience_screen(selected_entry, number_of_entries, offset, title, rgb(255, 100, 0));
+                            experience_screen(selected_entry, number_of_entries, 0, title, rgb(255, 100, 0));
                             p.flip();
                         }
                         finished = true;
                     }
                 }
                 update_abilities_adjustment_other();
-                key_lock = true;
+                experience_list_open();  // "capped" / "not available" may have changed
+                key_lock      = true;
                 update_screen = true;
             }
             if (p.keyReleased(pb::K_ALL))
                 key_lock = false;
             if (update_screen)
             {
-                selected_ability_id = experience_screen(selected_entry, number_of_entries, offset, title);
+                selected_ability_id = experience_screen(selected_entry, number_of_entries, 0, title);
                 p.flip();
             }
             else

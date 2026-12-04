@@ -66,6 +66,9 @@ void save_preferences();
 void load_message_list();
 void load_sound();
 void play_sound(const std::string& name);
+void update_music();                              // starts/stops the background music after preferences.music
+std::vector<std::string> available_languages();  // languages found in data/messages.xml
+void apply_language();                            // reloads all texts after preferences.language changed
 
 // ---------------------------------------------------------------- graphics (graphics.pb)
 void load_sprites();
@@ -123,6 +126,14 @@ int add_menu_entry(menu_struct& m, const std::string& option);
 void menu_auto_set(menu_struct& m);
 void display_menu(menu_struct& m);
 std::string main_menu();
+// close button ("X") of the game menus, top right corner of the map area (free of the controller buttons);
+// a click/tap on it works like Esc
+constexpr int EXIT_BUTTON_X = 382, EXIT_BUTTON_Y = 2, EXIT_BUTTON_W = 32, EXIT_BUTTON_H = 24;
+void draw_exit_button();
+bool exit_button_hit(int x, int y);
+constexpr int OK_BUTTON_X = EXIT_BUTTON_X - 48, OK_BUTTON_W = 42;  // left of the close button
+void draw_ok_button();
+bool ok_button_hit(int x, int y);
 
 // ---------------------------------------------------------------- map (map_handling.pb)
 void reset_tile_type_db(tileset_struct& ts);
