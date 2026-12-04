@@ -95,6 +95,8 @@ struct Cmd
 enum CreatureId
 {
     CREATURE_SPIDER = 0,  // see SpiderShape.h
+    CREATURE_ANTLION,     // see AntlionShape.h
+    CREATURE_SCORPION,    // see ScorpionShape.h
     CREATURE_COUNT
 };
 enum CreaturePose

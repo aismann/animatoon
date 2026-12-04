@@ -132,10 +132,28 @@ void clear_selected_monster()
         m.selected = 0;
 }
 
-int creature_variant(int monster_type)
+int creature_kind(int monster_type)
 {
     if (monster_type <= 0 || monster_type >= MAX_NUMBER_OF_MONSTER_TYPES)
         return -1;
+    const auto& mt = monster_type_db[monster_type];
+    const std::string cls = pb::lcase(mt.class_), name = pb::lcase(mt.name);
+    if (cls.find("antlion") != std::string::npos)
+        return pb::CREATURE_ANTLION;
+    if (mt.tile == 23 || name.find("scorpion") != std::string::npos)  // Black Scorpion
+        return pb::CREATURE_SCORPION;
+    if (mt.tile == 2 || mt.tile == 10 || mt.tile == 31 || mt.tile == 32 || cls.find("spider") != std::string::npos)
+        return pb::CREATURE_SPIDER;
+    return -1;
+}
+
+int creature_variant(int monster_type)
+{
+    const int kind = creature_kind(monster_type);
+    if (kind < 0)
+        return -1;
+    if (kind != pb::CREATURE_SPIDER)
+        return 0;  // antlion / black scorpion: first look
     const auto& mt = monster_type_db[monster_type];
     switch (mt.tile)  // tiles of the spiders in graphics/monster.png
     {
@@ -150,9 +168,7 @@ int creature_variant(int monster_type)
     default:
         break;
     }
-    if (pb::lcase(mt.class_).find("spider") != std::string::npos)
-        return 0;
-    return -1;
+    return 0;  // other spiders: giant spider look
 }
 
 void set_monster_pose(monster_struct& m, int pose)
@@ -177,7 +193,7 @@ int kill_monster(int kill_selected)
     {
         if ((it->selected == 1 && kill_selected == 1) || it->hitpoints < 1)
         {
-            if (creature_variant(it->type) >= 0)  // DrawNode monster: keep it on the map for the death animation
+            if (creature_kind(it->type) >= 0)  // DrawNode monster: keep it on the map for the death animation
             {
                 monster_corpse_struct c;
                 c.type = it->type;

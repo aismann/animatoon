@@ -5,6 +5,8 @@
 
 #include "BodyShape.h"
 #include "SpiderShape.h"
+#include "AntlionShape.h"
+#include "ScorpionShape.h"
 #include "GameHost.h"
 #include "axmol/audio/AudioEngine.h"
 
@@ -428,6 +430,12 @@ void MainScene::animateCreatures()
         const float t = (now >= c.poseStart ? now - c.poseStart : 0u) / 1000.f;
         switch (c.kind)
         {
+        case pb::CREATURE_ANTLION:
+            antlionshape::draw(c.node, c.variant, c.pose, t, c.alpha);
+            break;
+        case pb::CREATURE_SCORPION:
+            scorpionshape::draw(c.node, c.variant, c.pose, t, c.alpha);
+            break;
         case pb::CREATURE_SPIDER:
         default:
             spidershape::draw(c.node, c.variant, c.pose, t, c.alpha);
@@ -532,7 +540,7 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             if (_creatureUsed == _creatures.size())
             {
                 CreatureSlot slot;
-                slot.node = spidershape::create();
+                slot.node = spidershape::create();  // empty 32x32 DrawNode, used for every creature kind
                 _layer->addChild(slot.node);
                 _creatures.push_back(slot);
             }

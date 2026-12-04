@@ -235,7 +235,9 @@ int field_contains_monster(int x, int y);
 int add_monster(map_struct& m, const monster_struct& nm);
 void clear_selected_monster();
 int kill_monster(int kill_selected = 0);
-// DrawNode monsters: spidershape variant of a monster type, -1 = normal sprite from monster.png
+// DrawNode monsters: kind (pb::CreatureId) of a monster type, -1 = normal sprite from monster.png,
+// and the look (variant) within that kind
+int creature_kind(int monster_type);
 int creature_variant(int monster_type);
 void set_monster_pose(monster_struct& m, int pose);
 int facing_towards(int dx, int dy, int fallback);

@@ -216,4 +216,7 @@
 	<monster id="69" name="Phantom" tile="68" attack="80" defense="70" strength="5" hitpoints="1" armor="1" level="4" speed="4" class="undead">
 		<name language="Deutsch">Phantom</name>
 	</monster>
+	<monster id="70" name="Ant Lion" tile="67" attack="70" defense="20" strength="5" hitpoints="12" armor="1" level="3" speed="2" class="antlion|insect|animal">
+		<name language="Deutsch">Ameisenlöwe</name>
+	</monster>
 </Lost_Labyrinth_Monster>

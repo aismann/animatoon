@@ -280,7 +280,7 @@ void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)
         }
         if (it->xpos >= current_character.xpos - 7 && it->xpos <= current_character.xpos + 6 &&
             it->ypos >= current_character.ypos - 7 && it->ypos <= current_character.ypos + 6)
-            p.creature(pb::CREATURE_SPIDER, creature_variant(it->type), pb::CREATURE_DEAD, it->facing, it->start,
+            p.creature(creature_kind(it->type), creature_variant(it->type), pb::CREATURE_DEAD, it->facing, it->start,
                        (float)((it->xpos - current_character.xpos + 6) * 32 + x_offset),
                        (float)((it->ypos - current_character.ypos + 6) * 32 + y_offset), 32, 32);
         ++it;
@@ -292,13 +292,13 @@ void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)
         {
             const float mx = (float)((mo.xpos - current_character.xpos + 6) * 32 + x_offset + mo.x_offset);
             const float my = (float)((mo.ypos - current_character.ypos + 6) * 32 + y_offset + mo.y_offset);
-            const int variant = creature_variant(mo.type);
-            if (variant < 0)
+            const int kind = creature_kind(mo.type);
+            if (kind < 0)
             {
                 draw_sheet_tile(SPRITE_MONSTER, monster_type_db[mo.type].tile, mx, my);
                 continue;
             }
-            // animated DrawNode spider: a finished fight goes on as idle without a jump in the animation
+            // animated DrawNode monster (spider, ant lion, scorpion): a finished fight goes on as idle without a jump in the animation
             if (mo.pose == pb::CREATURE_FIGHT && now - mo.pose_start > 600)
             {
                 mo.pose = pb::CREATURE_IDLE;
@@ -310,7 +310,7 @@ void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)
                 const uint32_t stagger = (uint32_t)((mo.xpos * 37 + mo.ypos * 91) % 2000);
                 start = start >= stagger ? start - stagger : start + stagger;
             }
-            p.creature(pb::CREATURE_SPIDER, variant, mo.pose, mo.facing, start, mx, my, 32, 32);
+            p.creature(kind, creature_variant(mo.type), mo.pose, mo.facing, start, mx, my, 32, 32);
         }
     int lighting = current_light_radius();
     if (lighting >= 0 && lighting < 7)
