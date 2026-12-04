@@ -73,7 +73,8 @@ struct Cmd
         Box,
         Line,
         Text,
-        Shape  // vector graphic drawn by MainScene with an ax::DrawNode, id in `sheet` (see ShapeId)
+        Shape,    // vector graphic drawn by MainScene with an ax::DrawNode, id in `sheet` (see ShapeId)
+        Creature  // animated DrawNode monster, kind in `sheet` (CreatureId), animated by MainScene every frame
     };
     Type type     = Box;
     bool opaque   = false;  // blit: ignore alpha channel of the image
@@ -84,6 +85,24 @@ struct Cmd
     float x = 0, y = 0, w = 0, h = 0;    // destination
     uint32_t color = 0, bg = 0;
     std::string text;
+    // Creature: look (variant of the kind), pose (CreaturePose), facing (0 up, 1 right, 2 down, 3 left) and
+    // the elapsedMs() time the pose started; MainScene animates from that time on its own clock
+    uint8_t variant = 0, pose = 0, facing = 2;
+    uint32_t poseStart = 0;
+};
+
+// animated monsters for Cmd::Creature (drawn with DrawNode only)
+enum CreatureId
+{
+    CREATURE_SPIDER = 0,  // see SpiderShape.h
+    CREATURE_COUNT
+};
+enum CreaturePose
+{
+    CREATURE_IDLE = 0,
+    CREATURE_RUN,
+    CREATURE_FIGHT,
+    CREATURE_DEAD
 };
 
 // vector graphics for Cmd::Shape (MainScene keeps one DrawNode per id)
@@ -171,6 +190,9 @@ public:
     void box(float x, float y, float w, float h, uint32_t color, int alpha = 255);
     void line(float x1, float y1, float x2, float y2, uint32_t color);
     void shape(int id, float x, float y, float w, float h);  // vector graphic (ShapeId) into the rect x,y,w,h
+    // animated DrawNode monster (CreatureId) into the tile rect x,y,w,h, see Cmd::Creature
+    void creature(int id, int variant, int pose, int facing, uint32_t poseStart, float x, float y, float w, float h,
+                  int alpha = 255);
     void text(float x, float y, const std::string& s, uint32_t fg, uint32_t bg = 0, int alpha = 255);
     void setFont(int font) { _font = font; }
     float textWidth(const std::string& s) const;

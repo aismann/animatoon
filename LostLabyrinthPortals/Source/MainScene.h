@@ -31,6 +31,7 @@ private:
     void present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor);
     ax::Sprite* nextSprite();
     ax::Label* nextLabel(int font);
+    void animateCreatures();  // redraws the animated DrawNode monsters (pb::Cmd::Creature) every frame
     void setupController();
 
     ax::Node* _layer = nullptr;
@@ -42,6 +43,16 @@ private:
     std::vector<ax::Texture2D*> _textures;  // per sheet
     ax::Texture2D* _white = nullptr;
     std::array<ax::DrawNode*, pb::SHAPE_COUNT> _shapes{};  // vector graphics for pb::Cmd::Shape (e.g. body outline)
+    // animated DrawNode monsters (spider ...), pooled like the sprites; params of the last presented frame
+    struct CreatureSlot
+    {
+        ax::DrawNode* node = nullptr;
+        int kind = 0, variant = 0, pose = 0;
+        uint32_t poseStart = 0;
+        float alpha = 1.f;
+    };
+    std::vector<CreatureSlot> _creatures;
+    size_t _creatureUsed = 0;
     ListMenuView* _listMenu = nullptr;  // scrollable menu lists (ui::ListView), e.g. Eigenschaften
     int _z = 0;
     int _musicId = -1;  // AudioEngine id of the looping background music, -1 = none

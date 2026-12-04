@@ -18,7 +18,7 @@
 #    include "axmol/audio/AudioEngine.h"
 #endif
 
-#if USE_VR_RENDERER && defined(AX_ENABLE_VR)480
+#if USE_VR_RENDERER && defined(AX_ENABLE_VR)
 #    if defined(AX_ENABLE_OPENXR)
 #        include "axmol/vr/VRSceneCompositor.h"
 #    endif

@@ -33,6 +33,7 @@ extern std::list<map_transformation_struct> map_transformation;
 extern std::vector<ability_db_struct> ability_db;
 extern int program_ends;
 extern std::list<monster_struct> monster;
+extern std::list<monster_corpse_struct> monster_corpse;  // dying DrawNode monsters (death animation)
 extern std::vector<monster_type_db_struct> monster_type_db;
 extern std::vector<key_binding_struct> key_binding;
 extern std::vector<power_db_struct> power_db;
@@ -234,6 +235,10 @@ int field_contains_monster(int x, int y);
 int add_monster(map_struct& m, const monster_struct& nm);
 void clear_selected_monster();
 int kill_monster(int kill_selected = 0);
+// DrawNode monsters: spidershape variant of a monster type, -1 = normal sprite from monster.png
+int creature_variant(int monster_type);
+void set_monster_pose(monster_struct& m, int pose);
+int facing_towards(int dx, int dy, int fallback);
 void character_attacks_monster(map_struct& m, int x, int y);
 void monster_attacks_character(int x, int y);
 int random_monster_type(int max_level = 99999);

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <list>
 #include <string>
 #include <vector>
@@ -492,6 +493,20 @@ struct monster_struct
     int x_offset = 0, y_offset = 0;
     int selected = 0;
     std::string effect;
+    // DrawNode monsters (spider): facing 0 up, 1 right, 2 down, 3 left; pose = pb::CreaturePose,
+    // pose_start = P().elapsedMs() when the pose began (MainScene animates from there)
+    int facing = 2;
+    int pose = 0;
+    uint32_t pose_start = 0;
+};
+
+// a killed DrawNode monster that still plays its death animation on the map
+struct monster_corpse_struct
+{
+    int type = 0;
+    int xpos = 0, ypos = 0;
+    int facing = 2;
+    uint32_t start = 0;
 };
 
 // ---------------------------------------------------------------- powers

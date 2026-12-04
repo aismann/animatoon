@@ -269,13 +269,49 @@ void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)
                                 (float)((it.xpos - current_character.xpos + 6) * 32 + x_offset),
                                 (float)((it.ypos - current_character.ypos + 6) * 32 + y_offset));
         }
+    // dying DrawNode monsters (death animation, see SpiderShape.cpp); removed once the animation is over
+    const uint32_t now = p.elapsedMs();
+    for (auto it = monster_corpse.begin(); it != monster_corpse.end();)
+    {
+        if (now - it->start > 3000)
+        {
+            it = monster_corpse.erase(it);
+            continue;
+        }
+        if (it->xpos >= current_character.xpos - 7 && it->xpos <= current_character.xpos + 6 &&
+            it->ypos >= current_character.ypos - 7 && it->ypos <= current_character.ypos + 6)
+            p.creature(pb::CREATURE_SPIDER, creature_variant(it->type), pb::CREATURE_DEAD, it->facing, it->start,
+                       (float)((it->xpos - current_character.xpos + 6) * 32 + x_offset),
+                       (float)((it->ypos - current_character.ypos + 6) * 32 + y_offset), 32, 32);
+        ++it;
+    }
     // monsters
     for (auto& mo : monster)
         if (mo.xpos >= current_character.xpos - 7 && mo.xpos <= current_character.xpos + 6 &&
             mo.ypos >= current_character.ypos - 7 && mo.ypos <= current_character.ypos + 6)
-            draw_sheet_tile(SPRITE_MONSTER, monster_type_db[mo.type].tile,
-                            (float)((mo.xpos - current_character.xpos + 6) * 32 + x_offset + mo.x_offset),
-                            (float)((mo.ypos - current_character.ypos + 6) * 32 + y_offset + mo.y_offset));
+        {
+            const float mx = (float)((mo.xpos - current_character.xpos + 6) * 32 + x_offset + mo.x_offset);
+            const float my = (float)((mo.ypos - current_character.ypos + 6) * 32 + y_offset + mo.y_offset);
+            const int variant = creature_variant(mo.type);
+            if (variant < 0)
+            {
+                draw_sheet_tile(SPRITE_MONSTER, monster_type_db[mo.type].tile, mx, my);
+                continue;
+            }
+            // animated DrawNode spider: a finished fight goes on as idle without a jump in the animation
+            if (mo.pose == pb::CREATURE_FIGHT && now - mo.pose_start > 600)
+            {
+                mo.pose = pb::CREATURE_IDLE;
+                mo.pose_start += 600;
+            }
+            uint32_t start = mo.pose_start;
+            if (mo.pose == pb::CREATURE_IDLE)  // idle spiders don't move in sync
+            {
+                const uint32_t stagger = (uint32_t)((mo.xpos * 37 + mo.ypos * 91) % 2000);
+                start = start >= stagger ? start - stagger : start + stagger;
+            }
+            p.creature(pb::CREATURE_SPIDER, variant, mo.pose, mo.facing, start, mx, my, 32, 32);
+        }
     int lighting = current_light_radius();
     if (lighting >= 0 && lighting < 7)
         p.blitFull(sheets[SPRITE_LIGHT1 + lighting], 0, 0);

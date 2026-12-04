@@ -132,6 +132,44 @@ void clear_selected_monster()
         m.selected = 0;
 }
 
+int creature_variant(int monster_type)
+{
+    if (monster_type <= 0 || monster_type >= MAX_NUMBER_OF_MONSTER_TYPES)
+        return -1;
+    const auto& mt = monster_type_db[monster_type];
+    switch (mt.tile)  // tiles of the spiders in graphics/monster.png
+    {
+    case 2:
+        return 0;  // spidershape::VARIANT_GIANT  (Riesenspinne)
+    case 10:
+        return 1;  // spidershape::VARIANT_QUEEN  (Spinnenkoenigin)
+    case 31:
+        return 2;  // spidershape::VARIANT_TARANTULA
+    case 32:
+        return 3;  // spidershape::VARIANT_WIDOW
+    default:
+        break;
+    }
+    if (pb::lcase(mt.class_).find("spider") != std::string::npos)
+        return 0;
+    return -1;
+}
+
+void set_monster_pose(monster_struct& m, int pose)
+{
+    m.pose = pose;
+    m.pose_start = P().elapsedMs();
+}
+
+int facing_towards(int dx, int dy, int fallback)
+{
+    if (dx == 0 && dy == 0)
+        return fallback;
+    if (std::abs(dx) >= std::abs(dy))
+        return dx > 0 ? 1 : 3;
+    return dy > 0 ? 2 : 0;
+}
+
 int kill_monster(int kill_selected)
 {
     int rc = 0;
@@ -139,6 +177,16 @@ int kill_monster(int kill_selected)
     {
         if ((it->selected == 1 && kill_selected == 1) || it->hitpoints < 1)
         {
+            if (creature_variant(it->type) >= 0)  // DrawNode monster: keep it on the map for the death animation
+            {
+                monster_corpse_struct c;
+                c.type = it->type;
+                c.xpos = it->xpos;
+                c.ypos = it->ypos;
+                c.facing = it->facing;
+                c.start = P().elapsedMs();
+                monster_corpse.push_back(c);
+            }
             it = monster.erase(it);
             ++rc;
             for (int i = 1; i < MAX_NUMBER_OF_ABILITIES; ++i)
@@ -165,6 +213,9 @@ void character_attacks_monster(map_struct&, int x, int y)
     }
     if (!target)
         return;
+    // the attacked monster turns to the character and fights back (DrawNode monsters)
+    target->facing = facing_towards(current_character.xpos - x, current_character.ypos - y, target->facing);
+    set_monster_pose(*target, pb::CREATURE_FIGHT);
     int chance_to_hit = 0, damage = 0, hit = 0, critical_hit = 0, backstab_attack = 0;
     for (int i = 1; i < MAX_NUMBER_OF_ABILITIES; ++i)
         if (ability_db[i].attack_melee == 1)
@@ -240,6 +291,8 @@ void monster_attacks_character(int x, int y)
         }
     if (!att)
         return;
+    att->facing = facing_towards(current_character.xpos - x, current_character.ypos - y, att->facing);
+    set_monster_pose(*att, pb::CREATURE_FIGHT);  // rear up and bite
     int hit = 0, damage = 0;
     const auto& mt = monster_type_db[att->type];
     att->alerted = 1;
@@ -451,6 +504,8 @@ void move_all_monster()
                 if (mo.xpos >= current_character.xpos - 7 && mo.xpos <= current_character.xpos + 7 &&
                     mo.ypos >= current_character.ypos - 7 && mo.ypos <= current_character.ypos + 7)
                 {
+                    mo.facing = facing_towards(dx, dy, mo.facing);
+                    set_monster_pose(mo, pb::CREATURE_RUN);
                     for (int i = 2; i <= 32; i += 2)
                     {
                         mo.x_offset = i * dx;
@@ -462,6 +517,8 @@ void move_all_monster()
                 }
                 mo.x_offset = 0;
                 mo.y_offset = 0;
+                if (mo.pose == pb::CREATURE_RUN)
+                    set_monster_pose(mo, pb::CREATURE_IDLE);
                 mo.xpos += dx;
                 mo.ypos += dy;
             }

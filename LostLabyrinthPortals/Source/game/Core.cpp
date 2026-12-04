@@ -26,6 +26,7 @@ std::list<map_transformation_struct> map_transformation;
 std::vector<ability_db_struct> ability_db(MAX_NUMBER_OF_ABILITIES);
 int program_ends = 0;
 std::list<monster_struct> monster;
+std::list<monster_corpse_struct> monster_corpse;
 std::vector<monster_type_db_struct> monster_type_db(MAX_NUMBER_OF_MONSTER_TYPES);
 std::vector<key_binding_struct> key_binding(MAX_NUMBER_OF_ACTIONS);
 std::vector<power_db_struct> power_db(MAX_NUMBER_OF_POWERS);
@@ -777,6 +778,7 @@ void reset_map(map_struct& m)
     map_event.clear();
     map_transformation.clear();
     monster.clear();
+    monster_corpse.clear();
     item_on_map.clear();
     dungeon_on_map.clear();
     reset_tileset(m.tileset);

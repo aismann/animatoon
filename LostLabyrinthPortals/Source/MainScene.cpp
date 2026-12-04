@@ -4,6 +4,7 @@
 #include <unordered_map>
 
 #include "BodyShape.h"
+#include "SpiderShape.h"
 #include "GameHost.h"
 #include "axmol/audio/AudioEngine.h"
 
@@ -416,6 +417,25 @@ ax::Texture2D* MainScene::loadSheetTexture(const std::string& relPath)
     return result ? result : cache->addImage(relPath);
 }
 
+void MainScene::animateCreatures()
+{
+    if (_creatureUsed == 0)
+        return;
+    const uint32_t now = pb::Platform::get().elapsedMs();
+    for (size_t i = 0; i < _creatureUsed; ++i)
+    {
+        const auto& c = _creatures[i];
+        const float t = (now >= c.poseStart ? now - c.poseStart : 0u) / 1000.f;
+        switch (c.kind)
+        {
+        case pb::CREATURE_SPIDER:
+        default:
+            spidershape::draw(c.node, c.variant, c.pose, t, c.alpha);
+            break;
+        }
+    }
+}
+
 void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
 {
     auto& plat = pb::Platform::get();
@@ -423,6 +443,7 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
     _spriteUsed = 0;
     _labelUsed.fill(0);
     _z             = 0;
+    _creatureUsed  = 0;
     for (auto* s : _shapes)
         if (s)
             s->setVisible(false);
@@ -504,6 +525,31 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             s->setPosition(Vec2(c.x, kH - c.y - c.h));
             break;
         }
+        case pb::Cmd::Creature:
+        {
+            if (c.sheet < 0 || c.sheet >= pb::CREATURE_COUNT || c.w <= 0 || c.h <= 0)
+                break;
+            if (_creatureUsed == _creatures.size())
+            {
+                CreatureSlot slot;
+                slot.node = spidershape::create();
+                _layer->addChild(slot.node);
+                _creatures.push_back(slot);
+            }
+            auto& slot     = _creatures[_creatureUsed++];
+            slot.kind      = c.sheet;
+            slot.variant   = c.variant;
+            slot.pose      = c.pose;
+            slot.poseStart = c.poseStart;
+            slot.alpha     = c.alpha / 255.f;
+            auto* n        = slot.node;
+            n->setVisible(true);
+            n->setLocalZOrder(_z++);
+            n->setScale(c.w / spidershape::kSize, c.h / spidershape::kSize);
+            n->setRotation(90.f * (c.facing & 3));  // drawn looking up, rotation is clockwise
+            n->setPosition(Vec2(c.x + c.w * 0.5f, kH - c.y - c.h * 0.5f));
+            break;
+        }
         case pb::Cmd::Text:
         {
             auto* l = nextLabel(c.font);
@@ -517,6 +563,11 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
     }
     for (size_t i = _spriteUsed; i < _sprites.size(); ++i)
         _sprites[i]->setVisible(false);
+    for (size_t i = _creatureUsed; i < _creatures.size(); ++i)
+    {
+        _creatures[i].node->setVisible(false);
+        _creatures[i].node->clear();
+    }
     for (int f = 0; f < pb::FONT_COUNT; ++f)
         for (size_t i = _labelUsed[f]; i < _labels[f].size(); ++i)
             _labels[f][i]->setVisible(false);
@@ -595,6 +646,7 @@ void MainScene::update(float)
     uint32_t clear = 0;
     if (plat.takeFrame(frame, clear))
         present(frame, clear);
+    animateCreatures();  // runs every frame, also while the game thread waits for input
     if (_listMenu)
         _listMenu->sync();
     plat.signalFrameDone();

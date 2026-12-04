@@ -315,6 +315,24 @@ void Platform::shape(int id, float x, float y, float w, float h)
     _back.push_back(std::move(c));
 }
 
+void Platform::creature(int id, int variant, int pose, int facing, uint32_t poseStart, float x, float y, float w,
+                        float h, int alpha)
+{
+    Cmd c;
+    c.type      = Cmd::Creature;
+    c.sheet     = id;
+    c.variant   = (uint8_t)std::clamp(variant, 0, 255);
+    c.pose      = (uint8_t)std::clamp(pose, 0, 255);
+    c.facing    = (uint8_t)(facing & 3);
+    c.poseStart = poseStart;
+    c.x         = x;
+    c.y         = y;
+    c.w         = w;
+    c.h         = h;
+    c.alpha     = (uint8_t)std::clamp(alpha, 0, 255);
+    _back.push_back(std::move(c));
+}
+
 void Platform::text(float x, float y, const std::string& s, uint32_t fg, uint32_t bg, int alpha)
 {
     if (s.empty())
