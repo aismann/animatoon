@@ -324,13 +324,15 @@ void save_character(char_struct& c, const std::string& path)
         if (a.adjustment_percentage != 100) n->set("adjustment_percentage", str(a.adjustment_percentage));
     }
     for (int i = 0; i < MAX_NUMBER_OF_POWERS; ++i)
-        if (c.power[i].cooldown > 0 || c.power[i].marked)
+        if (c.power[i].cooldown > 0 || c.power[i].marked || c.power[i].learned)
         {
             XmlNode* n = m->add("power");
             n->set("id", str(i));
             n->set("cooldown", str(c.power[i].cooldown));
             if (c.power[i].marked)
                 n->set("marked", "yes");
+            if (c.power[i].learned)
+                n->set("learned", "yes");
         }
     for (auto& it : inventory)
     {
@@ -415,6 +417,7 @@ void load_character(char_struct& c, const std::string& path)
             {
                 c.power[id].cooldown = (int)val(n->attrOr("cooldown", "0"));
                 c.power[id].marked   = n->attrOr("marked") == "yes";
+                c.power[id].learned  = n->attrOr("learned") == "yes";
             }
         }
         else if (n->name == "item")

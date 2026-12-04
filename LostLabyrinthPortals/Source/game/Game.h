@@ -251,6 +251,7 @@ void reset_power(power_db_struct& p);
 void load_power_db();
 void powers_db_resolve_names();
 int power_available(int power_id, int gain_attribute = 0, int gain_bonus = 0);
+void learn_map_powers();  // the character keeps the powers listed in current_map.powers for good
 int use_power();
 int power_strength(int id);
 void use_power_effect(int power_id);

@@ -553,6 +553,7 @@ struct char_power_struct
 {
     int cooldown = 0;
     int marked = 0;  // marked in the power menu (stays marked, saved with the character)
+    int learned = 0;  // granted by a level's powers="..." and kept for good (saved with the character)
 };
 
 struct power_selection_struct

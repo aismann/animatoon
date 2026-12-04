@@ -857,6 +857,8 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
         }
     }
     fill_map(m, m.default_tile);
+    if (&m == &current_map)
+        learn_map_powers();
 
     for (auto& n : root->children)
     {
@@ -1273,6 +1275,8 @@ void create_dungeon_level(map_struct& m, const dungeon_struct& d)
     m.tile_outside_map            = d.tile_outside_map;
     m.lighting                    = d.lighting;
     m.powers                      = d.powers;  // test powers from the <dungeon powers="..."> entry
+    if (&m == &current_map)
+        learn_map_powers();
     load_tileset(m.tileset);
 
     dungeon_tunnel_struct tn;

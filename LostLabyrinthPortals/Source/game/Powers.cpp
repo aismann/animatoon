@@ -577,11 +577,22 @@ static bool power_granted_by_map(int id)
     return false;
 }
 
+// called whenever a level becomes the current map: its powers="..." are added to the character and stay
+// when the next level is entered (levels extend the list, they never take powers away)
+void learn_map_powers()
+{
+    if (current_map.powers.empty())
+        return;
+    for (int i = 1; i < MAX_NUMBER_OF_POWERS - 1; ++i)
+        if (!power_db[i].name.empty() && power_granted_by_map(i))
+            current_character.power[i].learned = 1;
+}
+
 static std::vector<int> available_power_ids()
 {
     std::vector<int> ids;
     for (int i = 1; i < MAX_NUMBER_OF_POWERS - 1; ++i)
-        if (power_available(i) || (!power_db[i].name.empty() && power_granted_by_map(i)))
+        if (power_available(i) || (!power_db[i].name.empty() && (current_character.power[i].learned || power_granted_by_map(i))))
             ids.push_back(i);
     return ids;
 }
