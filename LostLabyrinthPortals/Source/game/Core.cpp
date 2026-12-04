@@ -789,6 +789,24 @@ void reset_map(map_struct& m)
 }
 
 // ================================================================ load / save
+// powers="..." of the <dungeon map_filename="prefix"> entry in one of the shipped maps (for savegames
+// written before dungeons carried "powers")
+static std::string shipped_dungeon_powers(const std::string& prefix)
+{
+    for (auto& n : P().resourceNames())
+    {
+        if (n.compare(0, 5, "maps/") != 0 || n.size() < 9 || n.compare(n.size() - 4, 4, ".xml") != 0)
+            continue;
+        XmlDoc d;
+        if (!d.load(res_path(n)) || !d.root)
+            continue;
+        for (auto& c : d.root->children)
+            if (c->name == "dungeon" && c->attrOr("map_filename") == prefix)
+                return c->attrOr("powers");
+    }
+    return "";
+}
+
 void load_map(map_struct& m, const std::string& path, bool load_tileset_)
 {
     reset_map(m);
@@ -829,6 +847,14 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
         XmlDoc orig;
         if (orig.load(res_path("maps/" + file_part(path))) && orig.root)
             m.powers = orig.root->attrOr("powers");
+        else
+        {
+            // generated dungeon level "<prefix>_<level>.xml": take it from the shipped <dungeon> entry
+            std::string f = file_part(path);
+            size_t us     = f.rfind('_');
+            if (us != std::string::npos)
+                m.powers = shipped_dungeon_powers(f.substr(0, us));
+        }
     }
     fill_map(m, m.default_tile);
 
@@ -994,6 +1020,8 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
                     nd.difficulty_level = (int)val(v);
                 else if (k == "lighting")
                     nd.lighting = (int)val(v);
+                else if (k == "powers")
+                    nd.powers = v;
                 else if (k == "default_tile")
                     nd.default_tile = (int)val(v);
                 else if (k == "background_tile")
@@ -1013,6 +1041,8 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
                 else if (k == "traps_per_level")
                     nd.traps_per_level = (int)val(v);
             }
+            if (nd.powers.empty() && !nd.map_filename.empty())
+                nd.powers = shipped_dungeon_powers(nd.map_filename);  // older savegames
             if (!nd.name.empty())
                 dungeon_on_map.push_back(nd);
         }
@@ -1136,6 +1166,8 @@ void save_map(map_struct& m, const std::string& path)
         n->set("ypos", str(dg.ypos));
         n->set("name", dg.name);
         n->set("map_filename", dg.map_filename);
+        if (!dg.powers.empty())
+            n->set("powers", dg.powers);
         n->set("number_of_levels", str(dg.number_of_levels));
         n->set("dimension_x", str(dg.dimension_x));
         n->set("dimension_y", str(dg.dimension_y));
@@ -1240,6 +1272,7 @@ void create_dungeon_level(map_struct& m, const dungeon_struct& d)
     m.background_tile             = d.background_tile;
     m.tile_outside_map            = d.tile_outside_map;
     m.lighting                    = d.lighting;
+    m.powers                      = d.powers;  // test powers from the <dungeon powers="..."> entry
     load_tileset(m.tileset);
 
     dungeon_tunnel_struct tn;

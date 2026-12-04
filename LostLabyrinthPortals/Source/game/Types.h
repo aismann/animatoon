@@ -305,6 +305,7 @@ struct dungeon_struct
     int bottom_portal_target_x = 0, bottom_portal_target_y = 0;
     int bottom_portal_tile = 0;
     int traps_per_level = 0;
+    std::string powers;  // test powers for every generated level, same format as map_struct::powers
 };
 
 struct coordinates_struct

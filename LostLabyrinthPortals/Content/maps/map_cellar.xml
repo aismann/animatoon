@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map name="Cellars" filename="map_cellar.xml" tileset_definition_filename="tiles_standard.xml" tileset_image_filename="tiles_standard.png" tile_outside_map="1" default_tile="1" background_tile="4" spawn_monster_level="0" spawn_monster_chance="0" lighting="0">
+<map name="Cellars" filename="map_cellar.xml" tileset_definition_filename="tiles_standard.xml" tileset_image_filename="tiles_standard.png" tile_outside_map="1" default_tile="1" background_tile="4" spawn_monster_level="0" spawn_monster_chance="0" lighting="0" powers="2">
 	<field x="0" y="0" portal_mapfile="map_start.xml" portal_x="9" portal_y="6">3</field>
 	<field x="1" y="0">4</field>
 	<field x="2" y="0">4</field>
