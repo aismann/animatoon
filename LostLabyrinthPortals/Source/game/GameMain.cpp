@@ -179,7 +179,7 @@ static int radial_menu()
         draw_game_scene();
         p.box(0, 0, 13 * 32, 13 * 32, rgb(0, 0, 1), 120);  // dim the map
         draw_character();
-        ring_circle(kRadialCx, kRadialCy, kRadialRing, rgb(255, 100, 0));
+    //    ring_circle(kRadialCx, kRadialCy, kRadialRing, rgb(255, 100, 0));
         p.setFont(pb::FONT_VERDANA_BOLD);
         for (int i = 0; i < kRadialCount; ++i)
         {

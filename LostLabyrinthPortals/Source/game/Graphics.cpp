@@ -22,20 +22,20 @@ void load_sprites()
         int id;
         const char* file;
     };
-    static const S list[] = {{SPRITE_Characters, "graphics/characters.png"},
-                             {SPRITE_Frame, "graphics/frame.png"},
-                             {SPRITE_ABILITIES, "graphics/abilities.png"},
-                             {SPRITE_SPLASH, "graphics/splash.png"},
-                             {SPRITE_MONSTER, "graphics/monster.png"},
-                             {SPRITE_MOUSEPOINTER, "graphics/mousepointer.png"},
-                             {SPRITE_BLOOD, "graphics/blood.png"},
-                             {SPRITE_POWERS, "graphics/powers.png"},
-                             {SPRITE_CURSOR, "graphics/cursor.png"},
-                             {SPRITE_STARS, "graphics/starsprites.png"},
-                             {SPRITE_MISSILES, "graphics/missiles.png"},
-                             {SPRITE_ITEMS, "graphics/items.png"},
-                             {SPRITE_FX, "graphics/fx.png"},
-                             {SPRITE_BACKGROUND, "graphics/maxresdefault.jpg"}};
+    static const S list[]     = {{SPRITE_Characters, "graphics/characters.png"},
+                                 {SPRITE_Frame, "graphics/frame.png"},
+                                 {SPRITE_ABILITIES, "graphics/abilities.png"},
+                                 // {SPRITE_SPLASH, "graphics/splash.png"},
+                                 {SPRITE_MONSTER, "graphics/monster.png"},
+                                 {SPRITE_MOUSEPOINTER, "graphics/mousepointer.png"},
+                                 {SPRITE_BLOOD, "graphics/blood.png"},
+                                 {SPRITE_POWERS, "graphics/powers.png"},
+                                 {SPRITE_CURSOR, "graphics/cursor.png"},
+                                 {SPRITE_STARS, "graphics/starsprites.png"},
+                                 {SPRITE_MISSILES, "graphics/missiles.png"},
+                                 {SPRITE_ITEMS, "graphics/items.png"},
+                                 {SPRITE_FX, "graphics/fx.png"},
+                                 {SPRITE_BACKGROUND, "graphics/DesignerSmall.png"}};
     sheets[SPRITE_SILHOUETTE] = -1;  // body outline is a DrawNode now (pb::SHAPE_BODY, BodyShape.cpp)
     for (auto& s : list)
     {
@@ -60,16 +60,16 @@ void load_sprites()
 void draw_sheet_tile(int sheet, int tile, float x, float y, bool transparent, int alpha)
 {
     int cols = tile_columns[sheet];
-    int ty = tile / cols;
-    int tx = tile - ty * cols;
+    int ty   = tile / cols;
+    int tx   = tile - ty * cols;
     P().blit(sheets[sheet], tx * 32, ty * 32, 32, 32, x, y, alpha, !transparent);
 }
 
 void draw_map_tile(const map_struct& map, int tile, float x, float y, bool transparent)
 {
     int cols = imax(1, map.tileset.columns);
-    int ty = tile / cols;
-    int tx = tile - ty * cols;
+    int ty   = tile / cols;
+    int tx   = tile - ty * cols;
     P().blit(map.tileset.sheet, tx * 32, ty * 32, 32, 32, x, y, 255, !transparent);
 }
 
@@ -97,15 +97,15 @@ std::string shorten_text(std::string text, int width, const std::string& append)
 
 int wrap_text(int x, int y, const std::string& text, int width, int height, uint32_t color)
 {
-    auto tw = [&](const std::string& s) { return P().textWidth(s); };
-    auto mid = [](const std::string& s, size_t start1, size_t len = std::string::npos)
-    { return start1 > s.size() ? std::string() : s.substr(start1 - 1, len); };
-    auto find1 = [](const std::string& s, size_t from1) -> size_t
-    {
+    auto tw  = [&](const std::string& s) { return P().textWidth(s); };
+    auto mid = [](const std::string& s, size_t start1, size_t len = std::string::npos) {
+        return start1 > s.size() ? std::string() : s.substr(start1 - 1, len);
+    };
+    auto find1 = [](const std::string& s, size_t from1) -> size_t {
         size_t p = s.find(' ', from1 - 1);
         return p == std::string::npos ? 0 : p + 1;
     };
-    int rc = 0;
+    int rc           = 0;
     std::string rest = text;
     size_t pos = 0, pos_old = 0;  // pos_old deliberately persists, as in the original
     int line_y = y;
@@ -115,7 +115,7 @@ int wrap_text(int x, int y, const std::string& text, int width, int height, uint
         while (pos > 0 && tw(mid(rest, 1, pos)) < width)
         {
             pos_old = pos;
-            pos = find1(rest, pos_old + 1);
+            pos     = find1(rest, pos_old + 1);
         }
         if (pos == 0)
         {
@@ -168,8 +168,8 @@ void screenshot(const std::string&)
 // ================================================================ frames
 void draw_frame_main_screen()
 {
-    auto& p = P();
-    int sh = sheets[SPRITE_Frame];
+    auto& p   = P();
+    int sh    = sheets[SPRITE_Frame];
     int frame = 1;
     p.blit(sh, 0, 6 * 16, 16, 16, 0, 26 * 16);
     for (int i = 1; i <= 39; ++i)
@@ -195,8 +195,8 @@ void draw_frame_main_screen()
 
 void draw_standard_frame(const std::string& title, const std::string& subtitle)
 {
-    auto& p = P();
-    int sh = sheets[SPRITE_Frame];
+    auto& p   = P();
+    int sh    = sheets[SPRITE_Frame];
     int frame = 1;
     p.clearScreen(0);
     for (int i = 0; i <= 29; ++i)
@@ -223,15 +223,19 @@ void draw_standard_frame(const std::string& title, const std::string& subtitle)
 }
 
 // ================================================================ main screen
-void message(const std::string& line1, const std::string& line2, uint32_t color, int tile, int tile_type,
+void message(const std::string& line1,
+             const std::string& line2,
+             uint32_t color,
+             int tile,
+             int tile_type,
              int display_for)
 {
-    message_.color = color;
-    message_.line1 = line1;
-    message_.line2 = line2;
-    message_.tile = tile;
-    message_.tile_type = tile_type;
-    message_.start_time = P().elapsedMs();
+    message_.color       = color;
+    message_.line1       = line1;
+    message_.line2       = line2;
+    message_.tile        = tile;
+    message_.tile_type   = tile_type;
+    message_.start_time  = P().elapsedMs();
     message_.display_for = (uint32_t)display_for;
 }
 
@@ -309,11 +313,21 @@ void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)
     {
         switch (message_.tile_type)
         {
-        case 0: draw_map_tile(map, message_.tile, 0, 440, false); break;
-        case 1: draw_sheet_tile(SPRITE_ITEMS, message_.tile, 0, 440, false); break;
-        case 2: draw_sheet_tile(SPRITE_POWERS, message_.tile, 0, 440, false); break;
-        case 3: draw_sheet_tile(SPRITE_MONSTER, message_.tile, 0, 440, false); break;
-        case 4: draw_sheet_tile(SPRITE_ABILITIES, message_.tile, 0, 440, false); break;
+        case 0:
+            draw_map_tile(map, message_.tile, 0, 440, false);
+            break;
+        case 1:
+            draw_sheet_tile(SPRITE_ITEMS, message_.tile, 0, 440, false);
+            break;
+        case 2:
+            draw_sheet_tile(SPRITE_POWERS, message_.tile, 0, 440, false);
+            break;
+        case 3:
+            draw_sheet_tile(SPRITE_MONSTER, message_.tile, 0, 440, false);
+            break;
+        case 4:
+            draw_sheet_tile(SPRITE_ABILITIES, message_.tile, 0, 440, false);
+            break;
         }
     }
 }
@@ -461,12 +475,11 @@ void reset_cursor(cursor_struct& c)
 
 void cursor_select_field(cursor_struct& c, int range)
 {
-    auto& p = P();
+    auto& p    = P();
     bool leave = false, key_lock = true;
     // mouse / touch: pointing at a field moves the cursor there, a click/tap on an allowed field
     // picks it (like Return), a click/tap outside the map cancels (like Esc)
-    auto allowed = [range](int x, int y)
-    {
+    auto allowed = [range](int x, int y) {
         if (range == 1)
             return x >= 5 && x <= 7 && y >= 5 && y <= 7;
         return x >= 0 && x <= 12 && y >= 0 && y <= 12;
@@ -479,7 +492,7 @@ void cursor_select_field(cursor_struct& c, int range)
         {
             const int mx = p.mouseX(), my = p.mouseY();
             const bool pressed = p.takeClick();
-            const bool on_map = mx >= 0 && mx < 13 * 32 && my >= 0 && my < 13 * 32;
+            const bool on_map  = mx >= 0 && mx < 13 * 32 && my >= 0 && my < 13 * 32;
             if ((pressed || mx != last_mx || my != last_my) && on_map && allowed(mx / 32, my / 32))
             {
                 c.x = mx / 32;
@@ -539,8 +552,7 @@ void cursor_select_field(cursor_struct& c, int range)
 void star_sprite_animation(int star_sprite, int x, int y, int number_of_stars, int mixed, int second_star_sprite)
 {
     std::vector<star_sprites_struct> stars;
-    auto pick_color = [&](star_sprites_struct& s)
-    {
+    auto pick_color = [&](star_sprites_struct& s) {
         s.color = star_sprite;
         if (mixed == 1)
             s.color = rnd(4);
@@ -550,11 +562,11 @@ void star_sprite_animation(int star_sprite, int x, int y, int number_of_stars, i
     for (int i = 1; i <= number_of_stars; ++i)
     {
         star_sprites_struct s;
-        s.x = x * 32 + rnd(30);
-        s.y = y * 32 + rnd(30);
+        s.x     = x * 32 + rnd(30);
+        s.y     = y * 32 + rnd(30);
         s.frame = 0;
         s.delay = rnd(9);
-        s.dir = 1;
+        s.dir   = 1;
         pick_color(s);
         stars.push_back(s);
     }
@@ -574,15 +586,15 @@ void star_sprite_animation(int star_sprite, int x, int y, int number_of_stars, i
                 if (++s.frame > 3)
                 {
                     s.frame = 4;
-                    s.dir = -1;
+                    s.dir   = -1;
                 }
             }
             else if (--s.frame < 1)
             {
                 s.frame = 0;
-                s.x = x * 32 + rnd(30);
-                s.y = y * 32 + rnd(30);
-                s.dir = 1;
+                s.x     = x * 32 + rnd(30);
+                s.y     = y * 32 + rnd(30);
+                s.dir   = 1;
                 pick_color(s);
             }
         }
@@ -751,8 +763,8 @@ void display_menu(menu_struct& m)
     m.mouse_over_entry = -1;
     if (m.border > 0)
     {
-        p.box(x - 1.f, y - 1.f, m.width + 3.f, (m.entry_height + m.padding + m.padding + m.spacing) * m.number_of_entries + 3.f,
-              m.color);
+        p.box(x - 1.f, y - 1.f, m.width + 3.f,
+              (m.entry_height + m.padding + m.padding + m.spacing) * m.number_of_entries + 3.f, m.color);
         p.box((float)x, (float)y, (float)m.width, (float)((m.entry_height + m.spacing) * m.number_of_entries), 0);
     }
     for (int i = 0; i < m.number_of_entries; ++i)
@@ -774,7 +786,7 @@ void display_menu(menu_struct& m)
             if (m.mouse_x >= m.x && m.mouse_x <= m.x + m.width && m.mouse_y >= y && m.mouse_y <= y + m.entry_height &&
                 m.mouse_over_entry == -1)
             {
-                m.selected_entry = i;
+                m.selected_entry   = i;
                 m.mouse_over_entry = i;
             }
         float tx = (float)(x + m.padding + m.entry_border + m.border);
@@ -843,8 +855,7 @@ void draw_back_button(bool selected)
 std::vector<std::string> layout_text(const std::string& text, int width)
 {
     std::vector<std::string> out;
-    auto wrap = [&](const std::string& para)
-    {
+    auto wrap = [&](const std::string& para) {
         std::string line;
         size_t i = 0;
         while (i <= para.size())
@@ -889,13 +900,13 @@ std::vector<std::string> layout_text(const std::string& text, int width)
 // Touch: swipe scrolls, tap "Back".
 void text_screen(int title_msg, int text_msg)
 {
-    auto& p = P();
+    auto& p          = P();
     const int area_x = 40, area_y = 52, area_w = 556, area_h = 324;  // ends above the controller buttons
     p.setFont(pb::FONT_DEFAULT);
     std::vector<std::string> lines = layout_text(message_list[text_msg], area_w);
-    const int line_h  = 18;
-    const int visible = area_h / line_h;
-    const int max_top = imax(0, (int)lines.size() - visible);
+    const int line_h               = 18;
+    const int visible              = area_h / line_h;
+    const int max_top              = imax(0, (int)lines.size() - visible);
     int top = 0, drag_y = -1, drag_top = 0;
     bool leave = false, key_lock = p.keyPushed(pb::K_ALL);  // the key that opened the page may still be held
     p.takeClick();
@@ -984,21 +995,27 @@ void text_screen(int title_msg, int text_msg)
 // Keys: Up/Down select, Left/Right/Return/Space change, Esc back. Mouse/touch: click or tap a row to change it.
 void settings_screen()
 {
-    auto& p = P();
+    auto& p                              = P();
     const std::vector<std::string> langs = available_languages();
-    enum { ROW_MUSIC, ROW_SFX, ROW_LANGUAGE, ROW_CONTROLLER, ROW_BACK, ROW_COUNT };
+    enum
+    {
+        ROW_MUSIC,
+        ROW_SFX,
+        ROW_LANGUAGE,
+        ROW_CONTROLLER,
+        ROW_BACK,
+        ROW_COUNT
+    };
     const int row_x = 140, row_w = 360, row_h = 34, row_y0 = 100, row_step = 50;
     int selected = 0, last_mx = -1, last_my = -1;
     bool leave = false, key_lock = p.keyPushed(pb::K_ALL);
 
-    auto row_rect = [&](int r, int& x, int& y, int& w, int& h)
-    {
+    auto row_rect = [&](int r, int& x, int& y, int& w, int& h) {
         if (r == ROW_BACK)
             return back_button_rect(x, y, w, h);
         x = row_x, y = row_y0 + r * row_step, w = row_w, h = row_h;
     };
-    auto change = [&](int row, int dir)
-    {
+    auto change = [&](int row, int dir) {
         switch (row)
         {
         case ROW_MUSIC:
@@ -1078,9 +1095,10 @@ void settings_screen()
 
         draw_standard_frame(message_list[MESSAGE_SETTINGS_TITLE]);
         p.setFont(pb::FONT_DEFAULT);
-        auto on_off = [](int v) { return message_list[v ? MESSAGE_ON : MESSAGE_OFF]; };
+        auto on_off                 = [](int v) { return message_list[v ? MESSAGE_ON : MESSAGE_OFF]; };
         const std::string labels[4] = {message_list[MESSAGE_SETTINGS_MUSIC], message_list[MESSAGE_SETTINGS_SFX],
-                                       message_list[MESSAGE_SETTINGS_LANGUAGE], message_list[MESSAGE_SETTINGS_CONTROLLER]};
+                                       message_list[MESSAGE_SETTINGS_LANGUAGE],
+                                       message_list[MESSAGE_SETTINGS_CONTROLLER]};
         const std::string values[4] = {on_off(preferences.music), on_off(preferences.sfx),
                                        langs.size() > 1 ? "< " + preferences.language + " >" : preferences.language,
                                        on_off(preferences.touch_controller)};
@@ -1091,7 +1109,7 @@ void settings_screen()
             bool sel = r == selected;
             draw_button(x, y, w, h, sel);
             uint32_t c = sel ? kBlack : kMenuColor;
-            float ty = y + (h - 16) / 2.f;
+            float ty   = y + (h - 16) / 2.f;
             p.text(x + 14.f, ty, labels[r], c);
             p.text(x + w - 14.f - p.textWidth(values[r]), ty, values[r], c);
         }
@@ -1119,10 +1137,10 @@ static std::string main_menu_once(int& remembered_entry)
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_EXIT]);
     menu.color = kMenuColor;
     // compact, so all six entries end above the on-screen controller's button row (y ~384)
-    menu.padding = 4;
-    menu.spacing = 2;
-    menu.use_mouse = 1;
-    menu.entry_highlight = 1;
+    menu.padding                = 4;
+    menu.spacing                = 2;
+    menu.use_mouse              = 1;
+    menu.entry_highlight        = 1;
     menu.entry_highlight_color1 = rgb(255, 200, 125);
     menu.entry_highlight_color2 = rgb(125, 75, 0);
     menu_auto_set(menu);
@@ -1132,14 +1150,16 @@ static std::string main_menu_once(int& remembered_entry)
         menu.selected_entry = remembered_entry;
 
     bool leave = false, key_lock = p.keyPushed(pb::K_ALL);  // a key held over from a sub screen must not trigger
-    bool bg = sheets[SPRITE_BACKGROUND] >= 0;
-    auto draw = [&]()
-    {
+    bool bg   = sheets[SPRITE_BACKGROUND] >= 0;
+    auto draw = [&]() {
         p.clearScreen(0);
         if (bg)
+        {
             p.blitFull(sheets[SPRITE_BACKGROUND], 0, 0, 255, true);
-        int sw = p.sheet(sheets[SPRITE_SPLASH]).w;
-        p.blitFull(sheets[SPRITE_SPLASH], 320.f - sw / 2, 0);
+        }
+
+        // int sw = p.sheet(sheets[SPRITE_SPLASH]).w;
+        // p.blitFull(sheets[SPRITE_SPLASH], 320.f - sw / 2, 0);
         display_menu(menu);
         if (!current_character.game_end_message.empty())
         {
@@ -1161,7 +1181,7 @@ static std::string main_menu_once(int& remembered_entry)
         if (p.keyReleased(pb::K_ESCAPE))
         {
             program_ends = 1;
-            leave = true;
+            leave        = true;
         }
         if (p.keyPushed(pb::K_UP) && !key_lock)
         {
@@ -1182,7 +1202,7 @@ static std::string main_menu_once(int& remembered_entry)
         draw();
         p.flip();
     }
-    remembered_entry = menu.selected_entry;
+    remembered_entry   = menu.selected_entry;
     std::string chosen = menu.menu_entry[menu.selected_entry];
     if (chosen == message_list[MESSAGE_MENU_SPLASH_NEW_GAME])
         delete_savegame();
@@ -1214,7 +1234,7 @@ std::string main_menu()
 // ---------------------------------------------------------------- menu close button
 void draw_exit_button()
 {
-    auto& p = P();
+    auto& p       = P();
     const float x = EXIT_BUTTON_X, y = EXIT_BUTTON_Y, w = EXIT_BUTTON_W, h = EXIT_BUTTON_H;
     p.box(x, y, w, h, rgb(255, 150, 0));
     p.box(x + 1, y + 1, w - 2, h - 2, rgb(70, 25, 0));
@@ -1226,7 +1246,7 @@ void draw_exit_button()
 // "OK" button left of the close button (confirm without keyboard / controller)
 void draw_ok_button()
 {
-    auto& p = P();
+    auto& p       = P();
     const float x = OK_BUTTON_X, y = EXIT_BUTTON_Y, w = OK_BUTTON_W, h = EXIT_BUTTON_H;
     p.box(x, y, w, h, rgb(255, 150, 0));
     p.box(x + 1, y + 1, w - 2, h - 2, rgb(70, 25, 0));
@@ -1238,7 +1258,8 @@ void draw_ok_button()
 bool ok_button_hit(int x, int y)
 {
     const int grow = 6;
-    return x >= OK_BUTTON_X - grow && x < OK_BUTTON_X + OK_BUTTON_W && y >= 0 && y < EXIT_BUTTON_Y + EXIT_BUTTON_H + grow;
+    return x >= OK_BUTTON_X - grow && x < OK_BUTTON_X + OK_BUTTON_W && y >= 0 &&
+           y < EXIT_BUTTON_Y + EXIT_BUTTON_H + grow;
 }
 
 bool exit_button_hit(int x, int y)

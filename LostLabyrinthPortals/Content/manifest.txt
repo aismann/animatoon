@@ -22,6 +22,8 @@ graphics/light5.png
 graphics/light6.png
 graphics/light7.png
 graphics/maxresdefault.jpg
+graphics/Designer.png
+graphics/DesignerSmall.png
 graphics/missiles.png
 graphics/monster.png
 graphics/mousepointer.png
