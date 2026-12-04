@@ -266,6 +266,10 @@ struct map_struct
     int spawn_monster_chance = 0;
     int visited = 0;
     int lighting = 0;
+    // extra powers usable on this map, from the map XML root attribute powers="2, 8" (power ids from
+    // powers.xml, or names in the current language, comma separated). Meant for tests; shown in the power menu in addition
+    // to the powers the character's abilities unlock.
+    std::string powers;
 };
 
 struct map_transformation_struct

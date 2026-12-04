@@ -557,11 +557,31 @@ void use_power_effect(int id)
 
 // ================================================================ selection screen
 // powers the character can use, in grid order
+// is power `id` listed in the current map's powers="..." attribute (by name or id)?
+static bool power_granted_by_map(int id)
+{
+    const std::string& list = current_map.powers;
+    size_t start = 0;
+    while (start <= list.size())
+    {
+        size_t end = list.find(',', start);
+        if (end == std::string::npos)
+            end = list.size();
+        const std::string entry = pb::trim(list.substr(start, end - start));
+        start = end + 1;
+        if (entry.empty())
+            continue;
+        if (entry == str(id) || entry == power_db[id].name)
+            return true;
+    }
+    return false;
+}
+
 static std::vector<int> available_power_ids()
 {
     std::vector<int> ids;
     for (int i = 1; i < MAX_NUMBER_OF_POWERS - 1; ++i)
-        if (power_available(i))
+        if (power_available(i) || (!power_db[i].name.empty() && power_granted_by_map(i)))
             ids.push_back(i);
     return ids;
 }

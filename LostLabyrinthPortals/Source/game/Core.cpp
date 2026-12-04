@@ -785,6 +785,7 @@ void reset_map(map_struct& m)
     m.tile_outside_map = m.default_tile = m.background_tile = 0;
     m.spawn_monster_level = m.spawn_monster_chance = 0;
     m.visited                                      = 0;
+    m.powers.clear();
 }
 
 // ================================================================ load / save
@@ -819,6 +820,15 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
             m.visited = v == "yes";
         else if (k == "lighting")
             m.lighting = (int)val(v);
+        else if (k == "powers")
+            m.powers = v;
+    }
+    if (m.powers.empty())
+    {
+        // savegame copies of a map written before "powers" existed: take it from the shipped map
+        XmlDoc orig;
+        if (orig.load(res_path("maps/" + file_part(path))) && orig.root)
+            m.powers = orig.root->attrOr("powers");
     }
     fill_map(m, m.default_tile);
 
@@ -1037,6 +1047,8 @@ void save_map(map_struct& m, const std::string& path)
     mn->set("spawn_monster_level", str(m.spawn_monster_level));
     mn->set("spawn_monster_chance", str(m.spawn_monster_chance));
     mn->set("lighting", str(m.lighting));
+    if (!m.powers.empty())
+        mn->set("powers", m.powers);
     if (m.visited)
         mn->set("visited", "yes");
     for (int y = 0; y < MAP_DIMENSION_Y; ++y)
