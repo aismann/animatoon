@@ -36,6 +36,7 @@ private:
     std::array<size_t, pb::FONT_COUNT> _labelUsed{};
     std::vector<ax::Texture2D*> _textures;  // per sheet
     ax::Texture2D* _white = nullptr;
+    std::array<ax::DrawNode*, pb::SHAPE_COUNT> _shapes{};  // vector graphics for pb::Cmd::Shape (e.g. body outline)
     int _z = 0;
     bool _started = false;
     bool _altDown = false;

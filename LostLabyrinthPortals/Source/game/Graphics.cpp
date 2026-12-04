@@ -34,8 +34,8 @@ void load_sprites()
                              {SPRITE_MISSILES, "graphics/missiles.png"},
                              {SPRITE_ITEMS, "graphics/items.png"},
                              {SPRITE_FX, "graphics/fx.png"},
-                             {SPRITE_SILHOUETTE, "graphics/Silhouette.jpg"},
                              {SPRITE_BACKGROUND, "graphics/maxresdefault.jpg"}};
+    sheets[SPRITE_SILHOUETTE] = -1;  // body outline is a DrawNode now (pb::SHAPE_BODY, BodyShape.cpp)
     for (auto& s : list)
     {
         if (pb::fileSize(res_path(s.file)) < 0)

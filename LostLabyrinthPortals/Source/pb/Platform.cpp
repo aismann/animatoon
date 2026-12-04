@@ -294,6 +294,18 @@ void Platform::line(float x1, float y1, float x2, float y2, uint32_t color)
     _back.push_back(std::move(c));
 }
 
+void Platform::shape(int id, float x, float y, float w, float h)
+{
+    Cmd c;
+    c.type  = Cmd::Shape;
+    c.sheet = id;
+    c.x     = x;
+    c.y     = y;
+    c.w     = w;
+    c.h     = h;
+    _back.push_back(std::move(c));
+}
+
 void Platform::text(float x, float y, const std::string& s, uint32_t fg, uint32_t bg, int alpha)
 {
     if (s.empty())

@@ -623,10 +623,9 @@ void character_info_screen()
     }
     for (auto& t : tiles)
         draw_sheet_tile(SPRITE_ABILITIES, t.tile, (float)t.x, (float)t.y, false);
-    const auto& sh = p.sheet(sheets[SPRITE_SILHOUETTE]);
-    int half = sh.w / 2;
-    p.blit(sheets[SPRITE_SILHOUETTE], silhouette ? half : 0, 0, half, sh.h, 390, 80, 255, true, (float)(half / 4),
-           (float)(sh.h / 4));
+    // body outline: DrawNode vector graphic (BodyShape.cpp) instead of the old silhouette image,
+    // same place and size as Body.png was blitted (quarter of the 379 x 811 image)
+    p.shape(pb::SHAPE_BODY, 410, 100, pb::BODY_SHAPE_W / 4, pb::BODY_SHAPE_H / 4);
 }
 
 int abilities_available_for_xp()

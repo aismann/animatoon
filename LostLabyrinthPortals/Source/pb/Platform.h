@@ -72,7 +72,8 @@ struct Cmd
         Blit,
         Box,
         Line,
-        Text
+        Text,
+        Shape  // vector graphic drawn by MainScene with an ax::DrawNode, id in `sheet` (see ShapeId)
     };
     Type type = Box;
     bool opaque = false;  // blit: ignore alpha channel of the image
@@ -84,6 +85,15 @@ struct Cmd
     uint32_t color = 0, bg = 0;
     std::string text;
 };
+
+// vector graphics for Cmd::Shape (MainScene keeps one DrawNode per id)
+enum ShapeId
+{
+    SHAPE_BODY = 0,  // body outline of the character info screen (was graphics/Body.png), see BodyShape.h
+    SHAPE_COUNT
+};
+// native size of SHAPE_BODY in its own units = pixel size of the old Body.png
+constexpr float BODY_SHAPE_W = 379.f, BODY_SHAPE_H = 811.f;
 
 struct Sheet
 {
@@ -121,6 +131,7 @@ public:
     void blitFull(int sheet, float x, float y, int alpha = 255, bool opaque = false);
     void box(float x, float y, float w, float h, uint32_t color, int alpha = 255);
     void line(float x1, float y1, float x2, float y2, uint32_t color);
+    void shape(int id, float x, float y, float w, float h);  // vector graphic (ShapeId) into the rect x,y,w,h
     void text(float x, float y, const std::string& s, uint32_t fg, uint32_t bg = 0, int alpha = 255);
     void setFont(int font) { _font = font; }
     float textWidth(const std::string& s) const;

@@ -2,6 +2,7 @@
 
 #include <unordered_map>
 
+#include "BodyShape.h"
 #include "GameHost.h"
 #include "axmol/audio/AudioEngine.h"
 
@@ -74,6 +75,14 @@ bool MainScene::init()
     addChild(_background, -1);
     _layer = Node::create();
     addChild(_layer, 0);
+    // vector graphics, built once and only positioned / scaled per frame
+    _shapes[pb::SHAPE_BODY] = bodyshape::create();
+    for (auto* s : _shapes)
+        if (s)
+        {
+            s->setVisible(false);
+            _layer->addChild(s);
+        }
 
     measureFonts();
 
@@ -247,6 +256,9 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
     _spriteUsed = 0;
     _labelUsed.fill(0);
     _z = 0;
+    for (auto* s : _shapes)
+        if (s)
+            s->setVisible(false);
     int sheetCount = plat.sheetCount();
     if ((int)_textures.size() < sheetCount)
         _textures.resize((size_t)sheetCount, nullptr);
@@ -309,6 +321,20 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             s->setColor(Color32(c.color & 255, (c.color >> 8) & 255, (c.color >> 16) & 255));
             s->setOpacity(c.alpha);
             s->setPosition(Vec2(x, kH - y - h));
+            break;
+        }
+        case pb::Cmd::Shape:
+        {
+            if (c.sheet < 0 || c.sheet >= pb::SHAPE_COUNT || !_shapes[(size_t)c.sheet])
+                break;
+            auto* s         = _shapes[(size_t)c.sheet];
+            const Vec2 size = s->getContentSize();
+            if (size.x <= 0 || size.y <= 0 || c.w <= 0 || c.h <= 0)
+                break;
+            s->setVisible(true);
+            s->setLocalZOrder(_z++);
+            s->setScale(c.w / size.x, c.h / size.y);
+            s->setPosition(Vec2(c.x, kH - c.y - c.h));
             break;
         }
         case pb::Cmd::Text:
