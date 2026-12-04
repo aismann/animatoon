@@ -1064,6 +1064,20 @@ void field_screen(int x, int y)
                 add_map_event(f.event, 0, f.event_xp);
         }));
         v.push_back(pint(T("Event XP", "Ereignis-XP"), &f.event_xp));
+        if (f.event.empty())
+            v.push_back(paction(T("New event on this field...", "Neues Ereignis auf diesem Feld..."), [&f]() {
+                std::string name = "event_" + str(rnd(9999));
+                if (text_input(T("Name of the new event", "Name des neuen Ereignisses"), name) && !pb::trim(name).empty())
+                {
+                    f.event = pb::trim(name);
+                    add_map_event(f.event, 0, f.event_xp);
+                }
+            }));
+        else
+            v.push_back(paction(T("Delete event of this field", "Ereignis dieses Feldes löschen"), [&f]() {
+                f.event.clear();
+                f.event_xp = 0;
+            }));
         v.push_back(pstr(T("Power used (power_used)", "Benutzte Kraft (power_used)"), &f.power_used));
 
         v.push_back(header(T("Monster", "Monster")));
@@ -1215,6 +1229,81 @@ void map_screen()
     });
 }
 
+// all events of the map: fields that trigger one, transformations that wait for one
+void events_screen()
+{
+    push_undo();
+    property_screen(T("Events", "Ereignisse"), []() {
+        std::vector<Prop> v;
+        v.push_back(header(T("New", "Neu")));
+        v.push_back(paction(T("New event on the selected field ", "Neues Ereignis auf gewähltem Feld ") + str(g_cx) +
+                                ", " + str(g_cy) + "...",
+                            []() {
+                                if (!in_map_(g_cx, g_cy))
+                                    return;
+                                mapfield_struct& f = field(g_cx, g_cy);
+                                std::string name   = f.event.empty() ? "event_" + str(rnd(9999)) : f.event;
+                                if (text_input(T("Name of the event", "Name des Ereignisses"), name) &&
+                                    !pb::trim(name).empty())
+                                {
+                                    f.event = pb::trim(name);
+                                    add_map_event(f.event, 0, f.event_xp);
+                                }
+                            }));
+        v.push_back(header(T("Fields that trigger an event (click = edit field)",
+                             "Felder, die ein Ereignis auslösen (Klick = Feld bearbeiten)")));
+        int n = 0;
+        for (int y = 0; y < MAP_DIMENSION_Y; ++y)
+            for (int x = 0; x < MAP_DIMENSION_X; ++x)
+            {
+                mapfield_struct& f = field(x, y);
+                if (f.event.empty())
+                    continue;
+                ++n;
+                v.push_back(paction(f.event + "   @ " + str(x) + ", " + str(y) + "   XP " + str(f.event_xp), [x, y]() {
+                    g_cx = x, g_cy = y;
+                    field_screen(x, y);
+                }));
+                mapfield_struct* fp = &f;
+                v.push_back(paction(T("   delete ", "   löschen: ") + f.event, [fp]() {
+                    fp->event.clear();
+                    fp->event_xp = 0;
+                }));
+            }
+        if (n == 0)
+            v.push_back(header(T("(none)", "(keine)")));
+        v.push_back(header(T("Transformations waiting for an event", "Verwandlungen, die auf ein Ereignis warten")));
+        n = 0;
+        for (auto& t : map_transformation)
+        {
+            ++n;
+            int x = t.x, y = t.y;
+            v.push_back(paction((t.event.empty() ? std::string("?") : t.event) + "   -> " + T("field ", "Feld ") +
+                                    str(x) + ", " + str(y) + "   " + T("tile ", "Kachel ") + str(t.new_field.tile_type),
+                                [x, y]() {
+                                    g_cx = x, g_cy = y;
+                                    field_screen(x, y);
+                                }));
+            map_transformation_struct* ptr = &t;
+            v.push_back(paction(T("   delete transformation", "   Verwandlung löschen"), [ptr]() {
+                map_transformation.remove_if([ptr](const map_transformation_struct& tt) { return &tt == ptr; });
+            }));
+        }
+        if (n == 0)
+            v.push_back(header(T("(none)", "(keine)")));
+        v.push_back(paction(T("New transformation on the selected field", "Neue Verwandlung auf gewähltem Feld"), []() {
+            if (!in_map_(g_cx, g_cy))
+                return;
+            map_transformation_struct t;
+            t.x = g_cx, t.y = g_cy;
+            t.new_field.tile_type = field(g_cx, g_cy).tile_type;
+            map_transformation.push_back(t);
+            field_screen(g_cx, g_cy);
+        }));
+        return v;
+    });
+}
+
 // ================================================================ tools on the map
 void apply_tool(int x, int y, bool first)
 {
@@ -1314,7 +1403,8 @@ struct Btn
     int x, y, w, h;
 };
 const Btn B_LOAD{PX, 4, 51, 22}, B_SAVE{PX + 54, 4, 51, 22}, B_TEST{PX + 108, 4, 51, 22}, B_EXIT{PX + 162, 4, 54, 22};
-const Btn B_UNDO{PX, 110, 70, 22}, B_GRID{PX + 73, 110, 70, 22}, B_MAP{PX + 146, 110, 70, 22};
+const Btn B_UNDO{PX, 110, 51, 22}, B_GRID{PX + 54, 110, 51, 22}, B_MAP{PX + 108, 110, 51, 22},
+    B_EVENTS{PX + 162, 110, 54, 22};
 const Btn B_UP{PX, PAL_Y + PAL_ROWS * PAL_CELL + 2, 106, 20}, B_DOWN{PX + 110, PAL_Y + PAL_ROWS * PAL_CELL + 2, 106, 20};
 Btn tool_btn(int t)
 {
@@ -1439,9 +1529,9 @@ void draw_editor(int hx, int hy, int pal_hover)
         p.text(4, 450, shorten_text(g_status, 408), kYellow);
     else
         p.text(4, 450,
-               shorten_text(T("Arrows/wheel: scroll  1-7: tool  S: save  T: test  Z: undo  G: grid  ESC: back",
-                              "Pfeile/Rad: scrollen  1-7: Werkzeug  S: speichern  T: testen  Z: rückgängig  "
-                              "G: Raster  ESC: zurück"),
+               shorten_text(T("Arrows/wheel: scroll  1-7: tool  S: save  T: test  E: events  Z: undo  G: grid  ESC: back",
+                              "Pfeile/Rad: scrollen  1-7: Werkzeug  S: speichern  T: testen  E: Ereignisse  "
+                              "Z: rückgängig  G: Raster  ESC: zurück"),
                             408),
                kGrey);
     p.text(4, 464, shorten_text(T("Yellow frame = selected field (test start, field tool)",
@@ -1464,9 +1554,10 @@ void draw_editor(int hx, int hy, int pal_hover)
         Btn b = tool_btn(t);
         button(b.x, b.y, b.w, b.h, str(t + 1) + " " + tool_name(t), g_tool == t);
     }
-    button(B_UNDO.x, B_UNDO.y, B_UNDO.w, B_UNDO.h, T("Undo", "Rückgängig"), false, !g_undo.empty());
+    button(B_UNDO.x, B_UNDO.y, B_UNDO.w, B_UNDO.h, T("Undo", "Rückg."), false, !g_undo.empty());
+    button(B_EVENTS.x, B_EVENTS.y, B_EVENTS.w, B_EVENTS.h, T("Events", "Ereign."));
     button(B_GRID.x, B_GRID.y, B_GRID.w, B_GRID.h, T("Grid", "Raster"), g_grid);
-    button(B_MAP.x, B_MAP.y, B_MAP.w, B_MAP.h, T("Map...", "Karte..."));
+    button(B_MAP.x, B_MAP.y, B_MAP.w, B_MAP.h, T("Map", "Karte"));
 
     int kind = palette_kind();
     if (kind >= 0)
@@ -1520,9 +1611,9 @@ void draw_editor(int hx, int hy, int pal_hover)
             break;
         case TOOL_FIELD:
             help = T("Click a field to edit everything on it: tile, hidden, portal, message, event, monster, items, "
-                     "dungeon, transformations.",
+                     "dungeon, transformations. All events of the map: button 'Events' (E).",
                      "Feld anklicken und alles darauf bearbeiten: Kachel, versteckt, Portal, Nachricht, Ereignis, "
-                     "Monster, Items, Dungeon, Verwandlungen.");
+                     "Monster, Items, Dungeon, Verwandlungen. Alle Ereignisse der Karte: Knopf 'Ereign.' (E).");
             break;
         case TOOL_ERASE:
             help = T("Each click removes one thing from the field: monster, then items, dungeon, transformations, "
@@ -1712,7 +1803,8 @@ bool level_editor(bool resume)
             A_TEST,
             A_EXIT,
             A_UNDO,
-            A_MAP
+            A_MAP,
+            A_EVENTS
         };
         int action = A_NONE;
 
@@ -1732,6 +1824,8 @@ bool level_editor(bool resume)
                 g_grid = !g_grid;
             else if (hitb(mx, my, B_MAP))
                 action = A_MAP;
+            else if (hitb(mx, my, B_EVENTS))
+                action = A_EVENTS;
             else if (kind >= 0 && hitb(mx, my, B_UP))
                 scroll_palette(-(PAL_ROWS - 1));
             else if (kind >= 0 && hitb(mx, my, B_DOWN))
@@ -1841,6 +1935,8 @@ bool level_editor(bool resume)
                 action = A_LOAD, key_lock = true, key_time = now;
             if (p.keyPushed(KEY('M')))
                 action = A_MAP, key_lock = true, key_time = now;
+            if (p.keyPushed(KEY('E')))
+                action = A_EVENTS, key_lock = true, key_time = now;
             if (p.keyPushed(KEY('G')))
                 g_grid = !g_grid, key_lock = true, key_time = now;
             if (p.keyPushed(pb::K_RETURN) && in_map_(g_cx, g_cy))
@@ -1880,6 +1976,9 @@ bool level_editor(bool resume)
             break;
         case A_MAP:
             map_screen();
+            break;
+        case A_EVENTS:
+            events_screen();
             break;
         case A_TEST:
             if (prepare_test())
