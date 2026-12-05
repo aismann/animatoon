@@ -338,7 +338,6 @@ bool text_input(const std::string& title, std::string& value)
     {
         p.examineKeyboard();
         int mx = p.mouseX(), my = p.mouseY();
-        std::string out;
         if (p.takeClick())
         {
             if (hit(mx, my, okx, oky, 95, 26))
@@ -346,8 +345,11 @@ bool text_input(const std::string& title, std::string& value)
             else if (hit(mx, my, okx + 105, oky, 95, 26))
                 done = true;
         }
-        if (!done && p.textInputTakeReturn(out))
-            value = out, result = done = true;
+        if (!done)
+        {
+            if (auto out = p.textInputTakeReturn())
+                value = std::move(*out), result = done = true;
+        }
         if (!done && !key_lock && p.keyPushed(pb::K_ESCAPE))
             done = true;
         if (!done && !key_lock && p.keyPushed(pb::K_RETURN))
@@ -933,8 +935,7 @@ bool save_editor_map()
     std::string tmp = editor_dir() + "tmp/" + file;
     pb::makeDirs(editor_dir() + "tmp");
     save_map(g_map, tmp);
-    std::string data;
-    pb::readFile(tmp, data);
+    std::string data = pb::readFile(tmp).value_or(std::string{});
     pb::removeFile(tmp);
     if (data.empty())
     {
@@ -953,13 +954,12 @@ bool save_editor_map()
         pb::removeFile(override_dir() + file);
         if (new_file)  // new maps must be listed in manifest.txt, or the game won't see them after a restart
         {
-            std::string mf;
-            if (pb::readFile(root + "manifest.txt", mf) && mf.find(rel) == std::string::npos)
+            if (auto mf = pb::readFile(root + "manifest.txt"); mf && !mf->contains(rel))
             {
-                if (!mf.empty() && mf.back() != '\n')
-                    mf += mf.find("\r\n") != std::string::npos ? "\r\n" : "\n";
-                mf += rel + (mf.find("\r\n") != std::string::npos ? "\r\n" : "\n");
-                pb::writeFile(root + "manifest.txt", mf);
+                if (!mf->empty() && mf->back() != '\n')
+                    *mf += mf->find("\r\n") != std::string::npos ? "\r\n" : "\n";
+                *mf += rel + (mf->find("\r\n") != std::string::npos ? "\r\n" : "\n");
+                pb::writeFile(root + "manifest.txt", *mf);
             }
         }
     }
@@ -2045,9 +2045,8 @@ void editor_apply_overrides()
     {
         if (!e.is_regular_file() || e.path().extension() != ".xml")
             continue;
-        std::string data;
-        if (pb::readFile(e.path().string(), data) && !data.empty())
-            P().setResource("maps/" + e.path().filename().string(), data);
+        if (auto data = pb::readFile(e.path().string()); data && !data->empty())
+            P().setResource("maps/" + e.path().filename().string(), *data);
     }
 }
 

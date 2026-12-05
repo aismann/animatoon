@@ -303,13 +303,13 @@ bool XmlDoc::parse(const std::string& source)
 
 bool XmlDoc::load(const std::string& path)
 {
-    std::string data;
-    if (!readFile(path, data))
+    auto data = readFile(path);
+    if (!data)
     {
         error = "cannot open " + path;
         return false;
     }
-    return parse(data);
+    return parse(*data);
 }
 
 std::string XmlDoc::serialize() const

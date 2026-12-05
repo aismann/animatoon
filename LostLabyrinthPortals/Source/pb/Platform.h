@@ -4,11 +4,14 @@
 // hands finished frames over to the Axmol render thread and feeds input back.
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -23,8 +26,9 @@ struct QuitException
 // PureBasic packs colours as 0x00BBGGRR
 constexpr uint32_t rgb(int r, int g, int b)
 {
-    return (uint32_t)(r & 255) | ((uint32_t)(g & 255) << 8) | ((uint32_t)(b & 255) << 16);
+    return static_cast<uint32_t>(r & 255) | static_cast<uint32_t>(g & 255) << 8 | static_cast<uint32_t>(b & 255) << 16;
 }
+static_assert(rgb(0x12, 0x34, 0x56) == 0x563412);
 
 // ---------------------------------------------------------------- fonts
 enum Font
@@ -220,8 +224,8 @@ public:
     void web(uint32_t seed, int style, int tilesW, int tilesH, float x, float y, float w, float h, int alpha = 255);
     void text(float x, float y, const std::string& s, uint32_t fg, uint32_t bg = 0, int alpha = 255);
     void setFont(int font) { _font = font; }
-    float textWidth(const std::string& s) const;
-    float textHeight(const std::string& s = "") const;
+    float textWidth(std::string_view s) const;
+    float textHeight(std::string_view s = {}) const;
     void flip();           // publish frame, wait until it has been presented
     void delayMs(int ms);  // interruptible sleep
     void requestScreenshot(const std::string& relPathWritable);
@@ -238,21 +242,16 @@ public:
     void textInputOpen(const std::string& text, float x, float y, float w, float h, bool numeric = false);
     void textInputClose();
     std::string textInputText();               // what is in the box right now
-    bool textInputTakeReturn(std::string& out);  // true once after RETURN / "done" on the keyboard
+    std::optional<std::string> textInputTakeReturn();  // the text, once after RETURN / "done" on the keyboard
 
     // ---- game thread: input
     void examineKeyboard();
     bool keyPushed(int key) const;
     bool keyReleased(int key) const;  // released since last examineKeyboard(); K_ALL = any key
-    int mouseX() const { return _mouseX; }
-    int mouseY() const { return _mouseY; }
-    bool mouseLeft() const { return _mouseLeft; }
-    bool takeClick()  // left button went down since last call
-    {
-        bool c   = _clicked;
-        _clicked = false;
-        return c;
-    }
+    int mouseX() const { return _mouseX.load(std::memory_order_relaxed); }
+    int mouseY() const { return _mouseY.load(std::memory_order_relaxed); }
+    bool mouseLeft() const { return _mouseLeft.load(std::memory_order_relaxed); }
+    bool takeClick() { return _clicked.exchange(false); }  // left button went down since last call
     void examineMouse();
     int mouseWheel();
     uint32_t elapsedMs() const;
@@ -261,7 +260,7 @@ public:
     void playSound(const std::string& resRelPath, float volume);
     std::vector<std::pair<std::string, float>> takeSounds();
     void setMusic(const std::string& resRelPath);  // looping background music, "" = stop
-    bool takeMusic(std::string& out);              // main thread: true if the music changed
+    std::optional<std::string> takeMusic();        // main thread: the new music if it changed ("" = stop)
 
     // ---- main thread: renderer side
     bool takeFrame(std::vector<Cmd>& out, uint32_t& clearColor);  // false if nothing new
@@ -273,7 +272,7 @@ public:
     // on-screen controller buttons (settings switch); written by the game thread, read by MainScene
     void setControllerVisible(bool v) { _controllerVisible = v; }
     bool controllerVisible() const { return _controllerVisible; }
-    bool takeScreenshotRequest(std::string& out);
+    std::optional<std::string> takeScreenshotRequest();
     void signalFrameDone();
     bool takeListMenu(ListMenuState& io);  // true if open/content/selection changed (spec copied on content change)
     void onListMenuHover(int index);
@@ -307,16 +306,15 @@ private:
     uint64_t _framesPresented = 0, _framesPublished = 0;
 
     int _font = 0;
-    std::vector<float> _glyph[FONT_COUNT];
-    float _lineH[FONT_COUNT] = {};
+    std::array<std::vector<float>, FONT_COUNT> _glyph;
+    std::array<float, FONT_COUNT> _lineH{};
 
     // input
-    bool _down[K_COUNT]     = {};
-    bool _relAccum[K_COUNT] = {};
-    bool _rel[K_COUNT]      = {};
-    volatile int _mouseX = 0, _mouseY = 0;
-    volatile bool _mouseLeft = false;
-    volatile bool _clicked   = false;
+    using KeyStates = std::array<bool, K_COUNT>;
+    KeyStates _down{}, _relAccum{}, _rel{};
+    std::atomic<int> _mouseX{0}, _mouseY{0};  // written by the Axmol thread, read by the game thread
+    std::atomic<bool> _mouseLeft{false};
+    std::atomic<bool> _clicked{false};
     int _wheelAccum          = 0;
 
     std::vector<std::pair<std::string, float>> _sounds;
@@ -342,13 +340,13 @@ inline int imax(int a, int b)
 }
 
 std::string lcase(std::string s);
-std::string trim(const std::string& s);
-bool fileExists(const std::string& path);
-long fileSize(const std::string& path);
-bool readFile(const std::string& path, std::string& out);
-bool writeFile(const std::string& path, const std::string& data);
+std::string trim(std::string_view s);
+bool fileExists(std::string_view path);
+long fileSize(std::string_view path);
+std::optional<std::string> readFile(std::string_view path);  // "res:" paths come from the preloaded store
+bool writeFile(const std::string& path, std::string_view data);
 void makeDirs(const std::string& path);
 bool removeFile(const std::string& path);
-std::string filePart(const std::string& path);  // GetFilePart, accepts both separators
+std::string filePart(std::string_view path);  // GetFilePart, accepts both separators
 
 }  // namespace pb

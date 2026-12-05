@@ -699,15 +699,14 @@ void MainScene::update(float)
         if (!path.empty())
             AudioEngine::play2d(path, false, s.second);
     }
-    std::string music;
-    if (plat.takeMusic(music))
+    if (auto music = plat.takeMusic())
     {
         if (_musicId != AudioEngine::INVALID_AUDIO_ID && _musicId != -1)
             AudioEngine::stop(_musicId);
         _musicId = -1;
-        if (!music.empty())
+        if (!music->empty())
         {
-            std::string path = FileUtils::getInstance()->fullPathForFilename(music);
+            std::string path = FileUtils::getInstance()->fullPathForFilename(*music);
             if (!path.empty())
                 _musicId = AudioEngine::play2d(path, true, 0.4f);
         }
