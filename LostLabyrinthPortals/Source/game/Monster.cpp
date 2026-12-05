@@ -140,6 +140,8 @@ int creature_kind(int monster_type)
     const std::string cls = pb::lcase(mt.class_), name = pb::lcase(mt.name);
     if (cls.find("antlion") != std::string::npos)
         return pb::CREATURE_ANTLION;
+    if (cls.find("tiger") != std::string::npos)
+        return pb::CREATURE_TIGER;
     if (mt.tile == 23 || name.find("scorpion") != std::string::npos)  // Black Scorpion
         return pb::CREATURE_SCORPION;
     // class "drawnode" marks a monster type explicitly as DrawNode monster (e.g. type 71, the animated giant
@@ -155,6 +157,8 @@ int creature_variant(int monster_type)
     const int kind = creature_kind(monster_type);
     if (kind < 0)
         return -1;
+    if (kind == pb::CREATURE_TIGER)  // "white" in the class: tigershape::VARIANT_WHITE
+        return pb::lcase(monster_type_db[monster_type].class_).find("white") != std::string::npos ? 1 : 0;
     if (kind != pb::CREATURE_SPIDER)
         return 0;  // antlion / black scorpion: first look
     const auto& mt = monster_type_db[monster_type];

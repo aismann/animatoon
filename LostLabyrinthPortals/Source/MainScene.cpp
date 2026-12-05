@@ -8,6 +8,7 @@
 #include "SpiderShape.h"
 #include "AntlionShape.h"
 #include "ScorpionShape.h"
+#include "TigerShape.h"
 #include "WebShape.h"
 #include "GameHost.h"
 #include "axmol/audio/AudioEngine.h"
@@ -116,6 +117,8 @@ CreatureTiming creatureTiming(int kind)
     {
     case pb::CREATURE_ANTLION:
         return {antlionshape::kPoseFight, antlionshape::kPoseDead, antlionshape::kLoopIdle, antlionshape::kLoopRun};
+    case pb::CREATURE_TIGER:
+        return {tigershape::kPoseFight, tigershape::kPoseDead, tigershape::kLoopIdle, tigershape::kLoopRun};
     case pb::CREATURE_SCORPION:
         return {scorpionshape::kPoseFight, scorpionshape::kPoseDead, scorpionshape::kLoopIdle,
                 scorpionshape::kLoopRun};
@@ -198,6 +201,9 @@ void drawCreature(DrawNode* d, int kind, int variant, pb::CreaturePose pose, flo
         break;
     case pb::CREATURE_SCORPION:
         scorpionshape::draw(d, variant, pose, t, alpha);
+        break;
+    case pb::CREATURE_TIGER:
+        tigershape::draw(d, variant, pose, t, alpha);
         break;
     case pb::CREATURE_SPIDER:
     default:
