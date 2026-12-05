@@ -102,6 +102,9 @@ constexpr float kShapePad    = 2.f;   // stroke ends
 constexpr float kShapeOversample = 2.f;  // static shapes are baked once, so sharper than 1:1 is cheap
 // texture memory one web may use for its frames (bigger webs get fewer frames per kLoop)
 constexpr size_t kWebBytes = 20u * 1024u * 1024u;
+// AutoPolygon mode bakes (and writes a PNG for) every frame separately: far fewer frames there
+constexpr float kPolygonFrameRate = 0.35f;
+constexpr int kPolygonWebFrames   = 16;
 
 struct CreatureTiming
 {
@@ -129,20 +132,30 @@ struct CreatureSeq
     float step            = 0.1f;
     bool loop             = true;
 };
-CreatureSeq creatureSeq(int kind, pb::CreaturePose pose)
+// rate < 1 thins the frames out (AutoPolygon mode bakes every frame separately)
+CreatureSeq creatureSeq(int kind, pb::CreaturePose pose, float rate)
 {
     const CreatureTiming tm = creatureTiming(kind);
     switch (pose)
     {
     case pb::CREATURE_RUN:
-        return {pb::CREATURE_RUN, kRunFrames, tm.run / kRunFrames, true};
+    {
+        const int n = std::max(4, (int)std::lround(kRunFrames * rate));
+        return {pb::CREATURE_RUN, n, tm.run / n, true};
+    }
     case pb::CREATURE_FIGHT:
-        return {pb::CREATURE_FIGHT, (int)std::ceil(tm.fight * kFightFps), 1.f / kFightFps, false};
+    {
+        const float fps = kFightFps * rate;
+        return {pb::CREATURE_FIGHT, (int)std::ceil(tm.fight * fps), 1.f / fps, false};
+    }
     case pb::CREATURE_DEAD:
-        return {pb::CREATURE_DEAD, (int)std::ceil(tm.dead * kDeadFps), 1.f / kDeadFps, false};
+    {
+        const float fps = kDeadFps * rate;
+        return {pb::CREATURE_DEAD, (int)std::ceil(tm.dead * fps), 1.f / fps, false};
+    }
     default:
     {
-        const int n = std::max(1, (int)std::lround(tm.idle * kIdleFps));
+        const int n = std::max(1, (int)std::lround(tm.idle * kIdleFps * rate));
         return {pb::CREATURE_IDLE, n, tm.idle / n, true};
     }
     }
@@ -155,7 +168,7 @@ struct CreatureFrame
     int index = 0;
     bool gone = false;  // dead and faded out
 };
-CreatureFrame creatureFrame(int kind, pb::CreaturePose pose, float t)
+CreatureFrame creatureFrame(int kind, pb::CreaturePose pose, float t, float rate)
 {
     const CreatureTiming tm = creatureTiming(kind);
     t                       = std::max(t, 0.f);
@@ -165,7 +178,7 @@ CreatureFrame creatureFrame(int kind, pb::CreaturePose pose, float t)
         t -= tm.fight;
     }
     CreatureFrame f;
-    f.seq = creatureSeq(kind, pose);
+    f.seq = creatureSeq(kind, pose, rate);
     if (f.seq.loop)
         f.index = std::clamp((int)(std::fmod(t, f.seq.frames * f.seq.step) / f.seq.step), 0, f.seq.frames - 1);
     else
@@ -621,12 +634,14 @@ void MainScene::animateCreatures()
 {
     if (_creatureUsed == 0)
         return;
-    const uint32_t now = pb::Platform::get().elapsedMs();
+    const uint32_t now    = pb::Platform::get().elapsedMs();
+    const bool useSprites = _drawMode != pb::DRAW_MODE_DRAWNODE;
+    const float rate      = _baked.polygon() ? kPolygonFrameRate : 1.f;
     for (size_t i = 0; i < _creatureUsed; ++i)
     {
-        auto& c           = _creatures[i];
-        const float t     = (now >= c.poseStart ? now - c.poseStart : 0u) / 1000.f;
-        const CreatureFrame f = creatureFrame(c.kind, c.pose, t);
+        auto& c               = _creatures[i];
+        const float t         = (now >= c.poseStart ? now - c.poseStart : 0u) / 1000.f;
+        const CreatureFrame f = creatureFrame(c.kind, c.pose, t, rate);
         if (f.gone)
         {
             c.node->setVisible(false);
@@ -635,25 +650,18 @@ void MainScene::animateCreatures()
         }
         const float sx    = c.w / spidershape::kSize, sy = c.h / spidershape::kSize;
         const float scale = ShapeSpriteCache::quantizeScale(_bakeScale * std::max(sx, sy));
-        const int kind = c.kind, variant = c.variant;
-        auto frameKey  = [&](int index) {
-            return ShapeSpriteCache::makeKey(1, kind, variant, (int)f.seq.pose, index, (int)(scale * 4.f));
-        };
-        auto bake = [&](int index) {
-            const float ft = index * f.seq.step;
-            return _baked.get(frameKey(index), Vec2(spidershape::kSize, spidershape::kSize), kCreaturePad, scale,
-                              [&](DrawNode* d) { drawCreature(d, kind, variant, f.seq.pose, ft, 1.f); });
-        };
-        const bool useSprites = _drawMode != pb::DRAW_MODE_DRAWNODE;
-        const auto* baked     = useSprites ? bake(f.index) : nullptr;
-        // bake the rest of the pose right away (a few frames per frame), so the live DrawNode is only needed
-        // briefly and DrawNodeToSprite's capture passes are over quickly
-        for (int k = 1; useSprites && k < f.seq.frames && _baked.canBake(); ++k)
+        std::optional<ShapeSpriteCache::Frame> baked;
+        if (useSprites)
         {
-            const int j = f.seq.loop ? (f.index + k) % f.seq.frames : f.index + k;
-            if (j >= f.seq.frames)
-                break;
-            bake(j);
+            // one sequence = one pose of one look at one resolution; its frames are baked together into sheets
+            const int kind = c.kind, variant = c.variant;
+            const pb::CreaturePose pose = f.seq.pose;
+            const float step            = f.seq.step;
+            baked = _baked.get(ShapeSpriteCache::makeKey(1, kind, variant, (int)pose, (int)(scale * 4.f)),
+                               f.seq.frames, f.index, Vec2(spidershape::kSize, spidershape::kSize), kCreaturePad,
+                               scale, [=](DrawNode* d, int frame) {
+                                   drawCreature(d, kind, variant, pose, frame * step, 1.f);
+                               });
         }
         if (baked)
         {
@@ -666,7 +674,7 @@ void MainScene::animateCreatures()
                 c.node->clear();
             }
         }
-        else  // not baked yet: draw live, as smooth as before
+        else  // DrawNode mode, or not baked yet: draw live, as smooth as before
         {
             drawCreature(c.node, c.kind, c.variant, c.pose, t, c.alpha);
             c.node->setVisible(true);
@@ -679,29 +687,30 @@ void MainScene::animateWebs()
 {
     if (_webUsed == 0)
         return;
-    const float t = pb::Platform::get().elapsedMs() / 1000.f;
+    const float t         = pb::Platform::get().elapsedMs() / 1000.f;
+    const bool useSprites = _drawMode != pb::DRAW_MODE_DRAWNODE;
     for (size_t i = 0; i < _webUsed; ++i)
     {
-        auto& w           = _webs[i];
-        const int tw      = std::clamp(w.tilesW, 1, 16), th = std::clamp(w.tilesH, 1, 16);
-        const Vec2 size(tw * webshape::kTile, th * webshape::kTile);
-        const float scale = ShapeSpriteCache::quantizeScale(_bakeScale * std::max(w.sx, w.sy));
-        const float frameBytes = (size.x + 2 * kWebPad) * scale * (size.y + 2 * kWebPad) * scale * 4.f;
-        const int frames  = std::clamp((int)(kWebBytes / std::max(frameBytes, 1.f)), 32, 192);
-        const float u     = std::fmod(t, webshape::kLoop) / webshape::kLoop;
-        const int index   = std::clamp((int)(u * frames), 0, frames - 1);
-        const uint32_t seed = w.seed;
-        const int style     = w.style;
-        auto bake           = [&](int frame) {
-            const float when = frame * webshape::kLoop / frames;
-            return _baked.get(
-                ShapeSpriteCache::makeKey(2, seed, style, tw, th, frames, frame, (int)(scale * 4.f)), size, kWebPad,
-                scale, [&](DrawNode* d) { webshape::draw(d, seed, style, tw, th, when, 1.f); });
-        };
-        const bool useSprites = _drawMode != pb::DRAW_MODE_DRAWNODE;
-        const auto* baked     = useSprites ? bake(index) : nullptr;
-        for (int k = 1; useSprites && k < frames && _baked.canBake(); ++k)  // the rest of the loop, a few per frame
-            bake((index + k) % frames);
+        auto& w = _webs[i];
+        std::optional<ShapeSpriteCache::Frame> baked;
+        if (useSprites)
+        {
+            const int tw = std::clamp(w.tilesW, 1, 16), th = std::clamp(w.tilesH, 1, 16);
+            const Vec2 size(tw * webshape::kTile, th * webshape::kTile);
+            const float scale      = ShapeSpriteCache::quantizeScale(_bakeScale * std::max(w.sx, w.sy));
+            const float frameBytes = (size.x + 2 * kWebPad) * scale * (size.y + 2 * kWebPad) * scale * 4.f;
+            const int frames       = _baked.polygon()
+                                         ? kPolygonWebFrames
+                                         : std::clamp((int)(kWebBytes / std::max(frameBytes, 1.f)), 32, 192);
+            const float u          = std::fmod(t, webshape::kLoop) / webshape::kLoop;
+            const int index        = std::clamp((int)(u * frames), 0, frames - 1);
+            const uint32_t seed    = w.seed;
+            const int style        = w.style;
+            baked = _baked.get(ShapeSpriteCache::makeKey(2, seed, style, tw, th, (int)(scale * 4.f)), frames, index,
+                               size, kWebPad, scale, [=](DrawNode* d, int frame) {
+                                   webshape::draw(d, seed, style, tw, th, frame * webshape::kLoop / frames, 1.f);
+                               });
+        }
         if (baked)
         {
             ShapeSpriteCache::apply(w.sprite, *baked, w.sx, w.sy, Vec2::zero);
@@ -741,11 +750,11 @@ void MainScene::refreshShapes()
         const float sx = ds.x / size.x, sy = ds.y / size.y;
         const float scale =
             ShapeSpriteCache::quantizeScale(_bakeScale * std::max(sx, sy) * kShapeOversample);
-        const uint64_t key = ShapeSpriteCache::makeKey(3, (int)id, (int)(scale * 4.f));
-        const int sid      = (int)id;
-        const auto* baked  = _drawMode == pb::DRAW_MODE_DRAWNODE
-                                 ? nullptr
-                                 : _baked.get(key, size, kShapePad, scale, [sid](DrawNode* d) { drawShape(sid, d); });
+        const int sid = (int)id;
+        std::optional<ShapeSpriteCache::Frame> baked;
+        if (_drawMode != pb::DRAW_MODE_DRAWNODE)
+            baked = _baked.get(ShapeSpriteCache::makeKey(3, sid, (int)(scale * 4.f)), 1, 0, size, kShapePad, scale,
+                               [sid](DrawNode* d, int) { drawShape(sid, d); });
         if (baked)
         {
             ShapeSpriteCache::apply(spr, *baked, sx, sy, Vec2::zero);
