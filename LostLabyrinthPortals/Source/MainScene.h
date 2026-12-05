@@ -38,6 +38,7 @@ private:
 
     ax::Node* _layer = nullptr;
     ax::LayerColor* _background = nullptr;
+    std::vector<pb::Cmd> _frame;  // last frame; swapped with the platform buffer, so its memory is reused
     std::vector<ax::Sprite*> _sprites;
     size_t _spriteUsed = 0;
     std::array<std::vector<ax::Label*>, pb::FONT_COUNT> _labels;

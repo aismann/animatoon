@@ -376,7 +376,7 @@ void Platform::flip()
 {
     std::unique_lock lk(_mtx);
     checkQuit();
-    _front          = _back;  // keep _back: drawing persists until clearScreen()
+    _front          = _back;  // keep _back: drawing persists until clearScreen(); copy reuses _front's memory
     _frontClear     = _backClear;
     _frameReady     = true;
     uint64_t target = ++_framesPublished;
@@ -469,15 +469,14 @@ std::optional<std::string> Platform::takeMusic()
 }
 
 // ------------------------------------------------------------------ main-thread side
-bool Platform::takeFrame(std::vector<Cmd>& out, uint32_t& clearColor)
+std::optional<uint32_t> Platform::takeFrame(std::vector<Cmd>& io)
 {
     std::scoped_lock lk(_mtx);
     if (!_frameReady)
-        return false;
-    out.swap(_front);
-    clearColor  = _frontClear;
+        return std::nullopt;
+    io.swap(_front);
     _frameReady = false;
-    return true;
+    return _frontClear;
 }
 
 void Platform::signalFrameDone()

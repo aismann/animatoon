@@ -263,7 +263,9 @@ public:
     std::optional<std::string> takeMusic();        // main thread: the new music if it changed ("" = stop)
 
     // ---- main thread: renderer side
-    bool takeFrame(std::vector<Cmd>& out, uint32_t& clearColor);  // false if nothing new
+    // swaps a new frame into `io` and returns its clear colour, nullopt if nothing new. Pass the same vector every
+    // time: the platform gets the old buffer back and reuses its memory for the next frame (no allocations per frame)
+    std::optional<uint32_t> takeFrame(std::vector<Cmd>& io);
     void onKey(int key, bool down);
     void onMouse(int x, int y, bool left);
     void onWheel(int delta);

@@ -711,10 +711,8 @@ void MainScene::update(float)
                 _musicId = AudioEngine::play2d(path, true, 0.4f);
         }
     }
-    std::vector<pb::Cmd> frame;
-    uint32_t clear = 0;
-    if (plat.takeFrame(frame, clear))
-        present(frame, clear);
+    if (auto clear = plat.takeFrame(_frame))
+        present(_frame, *clear);
     animateWebs();       // breeze + dew, also while the game thread waits for input
     animateCreatures();  // runs every frame, also while the game thread waits for input
     if (_listMenu)
