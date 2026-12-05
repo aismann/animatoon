@@ -171,7 +171,7 @@ int creature_variant(int monster_type)
     return 0;  // other spiders: giant spider look
 }
 
-void set_monster_pose(monster_struct& m, int pose)
+void set_monster_pose(monster_struct& m, pb::CreaturePose pose)
 {
     m.pose = pose;
     m.pose_start = P().elapsedMs();

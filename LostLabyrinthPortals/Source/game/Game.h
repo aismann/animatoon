@@ -254,7 +254,7 @@ int kill_monster(int kill_selected = 0);
 // and the look (variant) within that kind
 int creature_kind(int monster_type);
 int creature_variant(int monster_type);
-void set_monster_pose(monster_struct& m, int pose);
+void set_monster_pose(monster_struct& m, pb::CreaturePose pose);
 int facing_towards(int dx, int dy, int fallback);
 void character_attacks_monster(map_struct& m, int x, int y);
 void monster_attacks_character(int x, int y);

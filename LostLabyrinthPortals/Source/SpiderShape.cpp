@@ -89,7 +89,7 @@ void idleAnim(Anim& a, float t)
         a.gaitAmp += 0.12f * std::sin(c / 0.25f * kPi);
 }
 
-Anim animate(int pose, float t, float alpha)
+Anim animate(pb::CreaturePose pose, float t, float alpha)
 {
     Anim a;
     a.alpha = alpha;
@@ -187,7 +187,7 @@ private:
 
 namespace spidershape
 {
-void draw(DrawNode* d, int variant, int pose, float t, float alpha)
+void draw(DrawNode* d, int variant, pb::CreaturePose pose, float t, float alpha)
 {
     if (!d)
         return;

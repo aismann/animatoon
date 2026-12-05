@@ -71,7 +71,7 @@ void idleAnim(Anim& a, float t)
         a.headTurn = 0.25f * std::sin(h / 0.35f * 2.f * kPi);
 }
 
-Anim animate(int pose, float t, float alpha)
+Anim animate(pb::CreaturePose pose, float t, float alpha)
 {
     Anim a;
     a.alpha = alpha;
@@ -142,7 +142,7 @@ Anim animate(int pose, float t, float alpha)
 
 namespace antlionshape
 {
-void draw(DrawNode* d, int /*variant*/, int pose, float t, float alpha)
+void draw(DrawNode* d, int /*variant*/, pb::CreaturePose pose, float t, float alpha)
 {
     if (!d)
         return;

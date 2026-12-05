@@ -69,9 +69,19 @@ enum Key
 };
 
 // ---------------------------------------------------------------- draw commands
+// pose of an animated DrawNode monster (Cmd::Creature)
+enum class CreaturePose : uint8_t
+{
+    CREATURE_IDLE = 0,
+    CREATURE_RUN,
+    CREATURE_FIGHT,
+    CREATURE_DEAD
+};
+using enum CreaturePose;
+
 struct Cmd
 {
-    enum Type : uint8_t
+    enum class Type : uint8_t
     {
         Blit,
         Box,
@@ -81,6 +91,7 @@ struct Cmd
         Creature,  // animated DrawNode monster, kind in `sheet` (CreatureId), animated by MainScene every frame
         Web        // spider web (DrawNode, see WebShape.h): style in `sheet`, seed in `poseStart`, size in tiles in sw x sh
     };
+    using enum Type;  // Cmd::Blit etc. still work, but Type no longer converts to int by accident
     Type type     = Box;
     bool opaque   = false;  // blit: ignore alpha channel of the image
     uint8_t alpha = 255;
@@ -92,7 +103,8 @@ struct Cmd
     std::string text;
     // Creature: look (variant of the kind), pose (CreaturePose), facing (0 up, 1 right, 2 down, 3 left) and
     // the elapsedMs() time the pose started; MainScene animates from that time on its own clock
-    uint8_t variant = 0, pose = 0, facing = 2;
+    uint8_t variant = 0, facing = 2;
+    CreaturePose pose = CREATURE_IDLE;
     uint32_t poseStart = 0;
 };
 
@@ -103,13 +115,6 @@ enum CreatureId
     CREATURE_ANTLION,     // see AntlionShape.h
     CREATURE_SCORPION,    // see ScorpionShape.h
     CREATURE_COUNT
-};
-enum CreaturePose
-{
-    CREATURE_IDLE = 0,
-    CREATURE_RUN,
-    CREATURE_FIGHT,
-    CREATURE_DEAD
 };
 
 // vector graphics for Cmd::Shape (MainScene keeps one DrawNode per id)
@@ -216,7 +221,7 @@ public:
     void line(float x1, float y1, float x2, float y2, uint32_t color);
     void shape(int id, float x, float y, float w, float h);  // vector graphic (ShapeId) into the rect x,y,w,h
     // animated DrawNode monster (CreatureId) into the tile rect x,y,w,h, see Cmd::Creature
-    void creature(int id, int variant, int pose, int facing, uint32_t poseStart, float x, float y, float w, float h,
+    void creature(int id, int variant, CreaturePose pose, int facing, uint32_t poseStart, float x, float y, float w, float h,
                   int alpha = 255);
     // spider web over tilesW x tilesH map tiles into the rect x,y,w,h (style: webshape::Style, -1 = from the seed),
     // see Cmd::Web

@@ -74,7 +74,7 @@ void idleAnim(Anim& a, float t)
     a.pinch       = c < 1.6f ? 0.1f + 0.6f * ease(c / 1.6f) : 0.7f * (1.f - ease((c - 1.6f) / 0.1f));
 }
 
-Anim animate(int pose, float t, float alpha)
+Anim animate(pb::CreaturePose pose, float t, float alpha)
 {
     Anim a;
     a.alpha = alpha;
@@ -153,7 +153,7 @@ Anim animate(int pose, float t, float alpha)
 
 namespace scorpionshape
 {
-void draw(DrawNode* d, int variant, int pose, float t, float alpha)
+void draw(DrawNode* d, int variant, pb::CreaturePose pose, float t, float alpha)
 {
     if (!d)
         return;

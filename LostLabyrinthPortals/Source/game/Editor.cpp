@@ -500,7 +500,7 @@ int picker(int kind, int current)
 // ================================================================ property screen
 struct Prop
 {
-    enum Kind
+    enum class Kind
     {
         HEADER,
         INT,
@@ -511,6 +511,7 @@ struct Prop
         ITEM,
         ACTION
     };
+    using enum Kind;
     std::string label;
     Kind kind  = HEADER;
     int* ip    = nullptr;

@@ -537,7 +537,7 @@ struct monster_struct
     // DrawNode monsters (spider): facing 0 up, 1 right, 2 down, 3 left; pose = pb::CreaturePose,
     // pose_start = P().elapsedMs() when the pose began (MainScene animates from there)
     int facing = 2;
-    int pose = 0;
+    pb::CreaturePose pose = pb::CREATURE_IDLE;
     uint32_t pose_start = 0;
 };
 

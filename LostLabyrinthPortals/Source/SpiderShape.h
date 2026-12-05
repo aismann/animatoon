@@ -27,7 +27,7 @@ enum Variant
 //   CREATURE_RUN   : alternating tetrapod gait, body bob (loops)
 //   CREATURE_FIGHT : rears up, lunges forward and bites (kPoseFight seconds), then falls back to idle
 //   CREATURE_DEAD  : hit jolt, legs curl up, ichor splat, fades out (kPoseDead seconds), then stays invisible
-void draw(ax::DrawNode* d, int variant, int pose, float t, float alpha = 1.f);
+void draw(ax::DrawNode* d, int variant, pb::CreaturePose pose, float t, float alpha = 1.f);
 
 constexpr float kPoseFight = 0.6f;
 constexpr float kPoseDead  = 2.4f;

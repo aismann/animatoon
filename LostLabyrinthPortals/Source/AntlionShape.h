@@ -16,7 +16,7 @@ constexpr float kSize = 32.f;
 //   CREATURE_RUN   : tripod gait, body wiggle, sand puffs (loops)
 //   CREATURE_FIGHT : jaws wide open, lunge, snap shut (kPoseFight seconds), then idle
 //   CREATURE_DEAD  : hit jolt, legs curl, jaws go limp, ichor, fades out (kPoseDead seconds)
-void draw(ax::DrawNode* d, int variant, int pose, float t, float alpha = 1.f);
+void draw(ax::DrawNode* d, int variant, pb::CreaturePose pose, float t, float alpha = 1.f);
 
 constexpr float kPoseFight = 0.6f;
 constexpr float kPoseDead  = 2.4f;

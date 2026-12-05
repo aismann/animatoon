@@ -50,7 +50,8 @@ private:
     struct CreatureSlot
     {
         ax::DrawNode* node = nullptr;
-        int kind = 0, variant = 0, pose = 0;
+        int kind = 0, variant = 0;
+        pb::CreaturePose pose = pb::CREATURE_IDLE;
         uint32_t poseStart = 0;
         float alpha = 1.f;
     };

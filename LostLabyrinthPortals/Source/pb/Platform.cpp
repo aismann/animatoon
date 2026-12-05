@@ -321,14 +321,14 @@ void Platform::shape(int id, float x, float y, float w, float h)
     _back.push_back(std::move(c));
 }
 
-void Platform::creature(int id, int variant, int pose, int facing, uint32_t poseStart, float x, float y, float w,
+void Platform::creature(int id, int variant, CreaturePose pose, int facing, uint32_t poseStart, float x, float y, float w,
                         float h, int alpha)
 {
     Cmd c;
     c.type      = Cmd::Creature;
     c.sheet     = id;
     c.variant   = static_cast<uint8_t>(std::clamp(variant, 0, 255));
-    c.pose      = static_cast<uint8_t>(std::clamp(pose, 0, 255));
+    c.pose      = pose;
     c.facing    = (uint8_t)(facing & 3);
     c.poseStart = poseStart;
     c.x         = x;
