@@ -6,7 +6,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <bit>
 #include <numbers>
+#include <unordered_map>
 #include <vector>
 
 using namespace ax;
@@ -285,6 +287,46 @@ void buildCorner(Builder& b, Rng& r, float W, float H, const Vec2& hub)
         b.cocoonAt  = b.cocoonTop + Vec2(0, -3.5f);
     }
 }
+// ---------------------------------------------------------------- geometry cache
+// The shape of a web only depends on (seed, style, size, hub); breeze and dew are applied per frame on top.
+// Building it (random generator, spokes, spiral) every frame was the expensive part, so each shape is built once.
+// Only used from the Axmol thread (MainScene), so no locking.
+struct WebKey
+{
+    uint32_t seed;
+    int style, tilesW, tilesH;
+    float hubX, hubY;
+    bool operator==(const WebKey&) const = default;
+};
+
+struct WebKeyHash
+{
+    size_t operator()(const WebKey& k) const noexcept
+    {
+        size_t h = k.seed;
+        for (uint32_t v : {static_cast<uint32_t>(k.style), static_cast<uint32_t>(k.tilesW),
+                           static_cast<uint32_t>(k.tilesH), std::bit_cast<uint32_t>(k.hubX),
+                           std::bit_cast<uint32_t>(k.hubY)})
+            h = h * 0x9E3779B97F4A7C15ull + v;
+        return h;
+    }
+};
+
+const Builder& cachedWeb(const WebKey& k, float W, float H, const Vec2& hub)
+{
+    static std::unordered_map<WebKey, Builder, WebKeyHash> cache;
+    if (auto it = cache.find(k); it != cache.end())
+        return it->second;
+    if (cache.size() >= 128)  // editor tweaks create many variants; a map has far fewer webs
+        cache.clear();
+    Builder& b = cache[k];
+    Rng r(k.seed);
+    if (k.style == webshape::STYLE_CORNER)
+        buildCorner(b, r, W, H, hub);
+    else
+        buildOrb(b, r, W, H, hub, k.style == webshape::STYLE_TATTERED);
+    return b;
+}
 }  // namespace
 
 namespace webshape
@@ -312,12 +354,7 @@ void draw(DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, float t
     // spun from the centre of the box = centre of the selected field, moved by the hub offset (map y goes down)
     const Vec2 hub(std::clamp(W * 0.5f + hubDx, 3.f, W - 3.f), std::clamp(H * 0.5f - hubDy, 3.f, H - 3.f));
 
-    Rng r(seed);
-    Builder b;
-    if (style == STYLE_CORNER)
-        buildCorner(b, r, W, H, hub);
-    else
-        buildOrb(b, r, W, H, hub, style == STYLE_TATTERED);
+    const Builder& b = cachedWeb({seed, style, tilesW, tilesH, hub.x, hub.y}, W, H, hub);
 
     // breeze: the middle of the web moves, the anchors at the edges stay put
     const float sz    = std::min(W, H);
