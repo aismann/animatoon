@@ -9,11 +9,6 @@ namespace ll
 
 using pb::str;
 
-static inline int KEY(char c)
-{
-    return pb::K_A + (c - 'A');
-}
-
 // ================================================================ sprites
 void load_sprites()
 {

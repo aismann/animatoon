@@ -7,11 +7,6 @@
 namespace ll
 {
 
-static inline int KEY(char c)
-{
-    return pb::K_A + (c - 'A');
-}
-
 static void init_resources()
 {
     load_preferences();
@@ -40,9 +35,9 @@ struct RadialEntry
     const char* name;
 };
 const RadialEntry kRadial[] = {
-    {pb::K_A + ('P' - 'A'), "P", "Pick up"},     {pb::K_A + ('I' - 'A'), "I", "Inventory"},
-    {pb::K_A + ('E' - 'A'), "E", "End turn"},    {pb::K_A + ('U' - 'A'), "U", "Use power"},
-    {pb::K_A + ('C' - 'A'), "C", "Character"}, /*  {pb::K_A, "A", "A key"},*/
+    {pb::letterKey('P'), "P", "Pick up"},     {pb::letterKey('I'), "I", "Inventory"},
+    {pb::letterKey('E'), "E", "End turn"},    {pb::letterKey('U'), "U", "Use power"},
+    {pb::letterKey('C'), "C", "Character"}, /*  {pb::K_A, "A", "A key"},*/
    /* {pb::K_SPACE, "Spc", "Space key"}, */          {pb::K_ESCAPE, "Esc", "Main menu"},
     {pb::K_RETURN, "OK", "OK / continue"},
 };
@@ -312,7 +307,7 @@ void game_main()
             }
 
             // ---- ALT-X ends the program without saving
-            if (p.keyPushed(pb::K_LEFT_ALT) && p.keyPushed(KEY('X')))
+            if (p.keyPushed(pb::K_LEFT_ALT) && p.keyPushed(pb::letterKey('X')))
                 program_ends = 1;
 
             // ---- movement keys
@@ -484,38 +479,38 @@ void game_main()
             }
 
             // ---- character info
-            if (pushed(KEY('C')) && game_paused == 0)
+            if (pushed(pb::letterKey('C')) && game_paused == 0)
             {
                 character_info_screen();
                 p.flip();
                 game_paused = 1;
             }
-            if (pushed(KEY('U')) && game_paused == 0 && key_lock == 0)
+            if (pushed(pb::letterKey('U')) && game_paused == 0 && key_lock == 0)
             {
                 if (use_power() == 1)
                     turn_ends = 1;
                 update_screen = 1;
                 key_lock = 1;
             }
-            if (pushed(KEY('P')) && game_paused == 0 && key_lock == 0)
+            if (pushed(pb::letterKey('P')) && game_paused == 0 && key_lock == 0)
             {
                 pickup_items(current_character.xpos, current_character.ypos);
                 key_lock = 1;
                 update_screen = 1;
             }
-            if (pushed(KEY('I')) && game_paused == 0 && key_lock == 0)
+            if (pushed(pb::letterKey('I')) && game_paused == 0 && key_lock == 0)
             {
                 open_inventory();
                 update_screen = 1;
                 key_lock = 1;
             }
-            if (pushed(KEY('E')) && game_paused == 0 && key_lock == 0)
+            if (pushed(pb::letterKey('E')) && game_paused == 0 && key_lock == 0)
             {
                 turn_ends = 1;
                 update_screen = 1;
                 key_lock = 1;
             }
-            if (p.keyPushed(KEY('T')) && key_lock == 0)
+            if (p.keyPushed(pb::letterKey('T')) && key_lock == 0)
                 scramble_item_db_tiles("Potion");
 
             // ---- field effects after the character has moved

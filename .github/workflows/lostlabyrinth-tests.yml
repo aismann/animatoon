@@ -37,7 +37,7 @@ jobs:
       - name: Configure
         run: >
           cmake -S LostLabyrinthPortals/tests -B build-tests
-          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}"
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}" -DLL_WERROR=ON
       - name: Build
         run: cmake --build build-tests -j4
       - name: Run

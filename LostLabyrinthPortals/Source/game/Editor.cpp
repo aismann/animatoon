@@ -30,11 +30,6 @@ int editor_active = 0;
 namespace
 {
 // ================================================================ small helpers
-inline int KEY(char c)
-{
-    return pb::K_A + (c - 'A');
-}
-
 bool german()
 {
     return preferences.language == "Deutsch";
@@ -396,9 +391,9 @@ int ask(const std::string& question, bool with_cancel)
                     return i;
         if (!key_lock)
         {
-            if (p.keyPushed(KEY('J')) || p.keyPushed(KEY('Y')) || p.keyPushed(pb::K_RETURN))
+            if (p.keyPushed(pb::letterKey('J')) || p.keyPushed(pb::letterKey('Y')) || p.keyPushed(pb::K_RETURN))
                 return 0;
-            if (p.keyPushed(KEY('N')))
+            if (p.keyPushed(pb::letterKey('N')))
                 return 1;
             if (p.keyPushed(pb::K_ESCAPE))
                 return with_cancel ? 2 : 1;
@@ -2269,23 +2264,23 @@ bool level_editor(bool resume)
                 scroll_palette(-(PAL_ROWS - 1)), key_lock = true, key_time = now;
             if (p.keyPushed(pb::K_PAGE_DOWN))
                 scroll_palette(PAL_ROWS - 1), key_lock = true, key_time = now;
-            if (p.keyPushed(KEY('S')))
+            if (p.keyPushed(pb::letterKey('S')))
                 action = A_SAVE, key_lock = true, key_time = now;
-            if (p.keyPushed(KEY('T')))
+            if (p.keyPushed(pb::letterKey('T')))
                 action = A_TEST, key_lock = true, key_time = now;
-            if (p.keyPushed(KEY('Z')))
+            if (p.keyPushed(pb::letterKey('Z')))
                 action = A_UNDO, key_lock = true, key_time = now;
-            if (p.keyPushed(KEY('L')))
+            if (p.keyPushed(pb::letterKey('L')))
                 action = A_LOAD, key_lock = true, key_time = now;
-            if (p.keyPushed(KEY('M')))
+            if (p.keyPushed(pb::letterKey('M')))
                 action = A_MAP, key_lock = true, key_time = now;
-            if (p.keyPushed(KEY('E')))
+            if (p.keyPushed(pb::letterKey('E')))
                 action = A_EVENTS, key_lock = true, key_time = now;
-            if (p.keyPushed(KEY('D')))
+            if (p.keyPushed(pb::letterKey('D')))
                 action = A_GEN, key_lock = true, key_time = now;
-            if (p.keyPushed(KEY('G')))
+            if (p.keyPushed(pb::letterKey('G')))
                 g_grid = !g_grid, key_lock = true, key_time = now;
-            if (p.keyPushed(KEY('W')))
+            if (p.keyPushed(pb::letterKey('W')))
                 action = A_WEBS, key_lock = true, key_time = now;
             if (p.keyPushed(pb::K_RETURN) && in_map_(g_cx, g_cy))
                 field_screen(g_cx, g_cy), key_lock = true, key_time = now;

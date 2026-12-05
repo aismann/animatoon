@@ -195,7 +195,7 @@ std::span<const Vec2> points(const Stroke& s)
 
 namespace bodyshape
 {
-void draw(DrawNode* d, bool background)
+void draw(DrawNode* d, [[maybe_unused]] bool background)  // white background is switched off for now
 {
     if (!d)
         return;

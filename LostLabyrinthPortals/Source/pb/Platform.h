@@ -67,6 +67,12 @@ enum Key
     K_ALL   = 200,  // pseudo key: "any key"
     K_COUNT = 201
 };
+// key of a letter: letterKey('X') == K_X
+constexpr int letterKey(char c)
+{
+    return K_A + (c - 'A');
+}
+static_assert(letterKey('A') == K_A && letterKey('Z') == K_Z);
 
 // ---------------------------------------------------------------- draw commands
 // pose of an animated DrawNode monster (Cmd::Creature)

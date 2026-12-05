@@ -153,7 +153,7 @@ std::string yes_no_attr(const XmlNode& n, const char* a)
 // ================================================================ preferences
 void reset_key_bindings()
 {
-    key_binding[ACTION_TEST]   = {"test", pb::K_A + ('T' - 'A')};
+    key_binding[ACTION_TEST]   = {"test", pb::letterKey('T')};
     key_binding[ACTION_ESCAPE] = {"escape", pb::K_ESCAPE};
     key_binding[ACTION_UP]     = {"move up", pb::K_UP};
     key_binding[ACTION_DOWN]   = {"move down", pb::K_DOWN};
