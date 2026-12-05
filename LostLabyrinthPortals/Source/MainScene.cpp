@@ -240,6 +240,13 @@ bool MainScene::init()
             _shapeSprites[i] = createBakedSprite(_layer);
         }
     updateBakeScale();
+    _drawModeLabel = Label::createWithTTF("", "fonts/DejaVuSans.ttf", 14.f);
+    _drawModeLabel->setAnchorPoint(Vec2(0, 1));
+    _drawModeLabel->setPosition(Vec2(6, kH - 6));
+    _drawModeLabel->setTextColor(Color32(255, 255, 160, 255));
+    _drawModeLabel->enableOutline(Color32(0, 0, 0, 255), 1);
+    _drawModeLabel->setVisible(false);
+    addChild(_drawModeLabel, 1000);
 
     measureFonts();
 
@@ -269,6 +276,8 @@ bool MainScene::init()
     _keyboard->onKeyPressed = [this](KeyboardEvent* ev) {
         if (ev->getKeyCode() == EventKeyboard::KeyCode::KEY_ALT)
             _altDown = true;
+        if (ev->getKeyCode() == EventKeyboard::KeyCode::KEY_F2)
+            pb::Platform::get().cycleDrawModeFromKey();  // DrawNode -> Sprite -> SpritePolygon, saved by the game
         if (_altDown && ev->getKeyCode() == EventKeyboard::KeyCode::KEY_ENTER)
         {
             // ALT-ENTER: fullscreen toggle of the host window is not wired up in the port (windowed only)
@@ -576,6 +585,38 @@ float MainScene::updateBakeScale()
     return s;
 }
 
+void MainScene::applyDrawMode(int mode)
+{
+    const bool first = _drawMode < 0;
+    _drawMode        = mode;
+    _baked.clear();
+    _baked.setPolygon(mode == pb::DRAW_MODE_POLYGON);
+    // a sprite that once showed an AutoPolygon mesh stays in polygon mode, so every display sprite starts fresh
+    auto renew = [this](Sprite*& s) {
+        if (!s)
+            return;
+        auto* n = createBakedSprite(_layer);
+        n->setLocalZOrder(s->getLocalZOrder());
+        n->setPosition(s->getPosition());
+        n->setRotation(s->getRotation());
+        s->removeFromParent();
+        s = n;
+    };
+    for (auto& c : _creatures)
+        renew(c.sprite);
+    for (auto& w : _webs)
+        renew(w.sprite);
+    for (auto& s : _shapeSprites)
+        renew(s);
+    if (first || !_drawModeLabel)
+        return;
+    _drawModeLabel->setString("Draw mode (F2): " + std::string(pb::drawModeName(mode)));
+    _drawModeLabel->stopAllActions();
+    _drawModeLabel->setOpacity(255);
+    _drawModeLabel->setVisible(true);
+    _drawModeLabel->runAction(Sequence::create(DelayTime::create(1.5f), FadeOut::create(0.5f), Hide::create(), nullptr));
+}
+
 void MainScene::animateCreatures()
 {
     if (_creatureUsed == 0)
@@ -603,10 +644,11 @@ void MainScene::animateCreatures()
             return _baked.get(frameKey(index), Vec2(spidershape::kSize, spidershape::kSize), kCreaturePad, scale,
                               [&](DrawNode* d) { drawCreature(d, kind, variant, f.seq.pose, ft, 1.f); });
         };
-        const auto* baked = bake(f.index);
+        const bool useSprites = _drawMode != pb::DRAW_MODE_DRAWNODE;
+        const auto* baked     = useSprites ? bake(f.index) : nullptr;
         // bake the rest of the pose right away (a few frames per frame), so the live DrawNode is only needed
         // briefly and DrawNodeToSprite's capture passes are over quickly
-        for (int k = 1; k < f.seq.frames && _baked.canBake(); ++k)
+        for (int k = 1; useSprites && k < f.seq.frames && _baked.canBake(); ++k)
         {
             const int j = f.seq.loop ? (f.index + k) % f.seq.frames : f.index + k;
             if (j >= f.seq.frames)
@@ -656,8 +698,9 @@ void MainScene::animateWebs()
                 ShapeSpriteCache::makeKey(2, seed, style, tw, th, frames, frame, (int)(scale * 4.f)), size, kWebPad,
                 scale, [&](DrawNode* d) { webshape::draw(d, seed, style, tw, th, when, 1.f); });
         };
-        const auto* baked = bake(index);
-        for (int k = 1; k < frames && _baked.canBake(); ++k)  // the rest of the loop, a few per frame
+        const bool useSprites = _drawMode != pb::DRAW_MODE_DRAWNODE;
+        const auto* baked     = useSprites ? bake(index) : nullptr;
+        for (int k = 1; useSprites && k < frames && _baked.canBake(); ++k)  // the rest of the loop, a few per frame
             bake((index + k) % frames);
         if (baked)
         {
@@ -700,7 +743,10 @@ void MainScene::refreshShapes()
             ShapeSpriteCache::quantizeScale(_bakeScale * std::max(sx, sy) * kShapeOversample);
         const uint64_t key = ShapeSpriteCache::makeKey(3, (int)id, (int)(scale * 4.f));
         const int sid      = (int)id;
-        if (const auto* baked = _baked.get(key, size, kShapePad, scale, [sid](DrawNode* d) { drawShape(sid, d); }))
+        const auto* baked  = _drawMode == pb::DRAW_MODE_DRAWNODE
+                                 ? nullptr
+                                 : _baked.get(key, size, kShapePad, scale, [sid](DrawNode* d) { drawShape(sid, d); });
+        if (baked)
         {
             ShapeSpriteCache::apply(spr, *baked, sx, sy, Vec2::zero);
             spr->setVisible(true);
@@ -979,6 +1025,8 @@ void MainScene::update(float)
         }
     }
     updateBakeScale();
+    if (plat.drawMode() != _drawMode)
+        applyDrawMode(plat.drawMode());
     _baked.beginFrame();
     if (auto clear = plat.takeFrame(_frame))
         present(_frame, *clear);

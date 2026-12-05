@@ -1050,6 +1050,7 @@ void settings_screen()
         ROW_SFX,
         ROW_LANGUAGE,
         ROW_CONTROLLER,
+        ROW_DRAW_MODE,
         ROW_BACK,
         ROW_COUNT
     };
@@ -1089,6 +1090,10 @@ void settings_screen()
         case ROW_CONTROLLER:
             preferences.touch_controller = !preferences.touch_controller;
             P().setControllerVisible(preferences.touch_controller != 0);
+            break;
+        case ROW_DRAW_MODE:
+            preferences.draw_mode = (preferences.draw_mode + dir + pb::DRAW_MODE_COUNT) % pb::DRAW_MODE_COUNT;
+            P().setDrawMode(preferences.draw_mode);
             break;
         default:
             leave = true;
@@ -1143,13 +1148,16 @@ void settings_screen()
         draw_standard_frame(message_list[MESSAGE_SETTINGS_TITLE]);
         p.setFont(pb::FONT_DEFAULT);
         auto on_off                 = [](int v) { return message_list[v ? MESSAGE_ON : MESSAGE_OFF]; };
-        const std::string labels[4] = {message_list[MESSAGE_SETTINGS_MUSIC], message_list[MESSAGE_SETTINGS_SFX],
+        preferences.draw_mode       = P().drawMode();  // F2 may have changed it meanwhile
+        const std::string labels[5] = {message_list[MESSAGE_SETTINGS_MUSIC], message_list[MESSAGE_SETTINGS_SFX],
                                        message_list[MESSAGE_SETTINGS_LANGUAGE],
-                                       message_list[MESSAGE_SETTINGS_CONTROLLER]};
-        const std::string values[4] = {on_off(preferences.music), on_off(preferences.sfx),
+                                       message_list[MESSAGE_SETTINGS_CONTROLLER],
+                                       message_list[MESSAGE_SETTINGS_DRAW_MODE]};
+        const std::string values[5] = {on_off(preferences.music), on_off(preferences.sfx),
                                        langs.size() > 1 ? "< " + preferences.language + " >" : preferences.language,
-                                       on_off(preferences.touch_controller)};
-        for (int r = 0; r < 4; ++r)
+                                       on_off(preferences.touch_controller),
+                                       "< " + std::string(pb::drawModeName(preferences.draw_mode)) + " >"};
+        for (int r = 0; r < 5; ++r)
         {
             int x, y, w, h;
             row_rect(r, x, y, w, h);
@@ -1162,7 +1170,7 @@ void settings_screen()
         }
         p.setFont(pb::FONT_SMALL);
         const std::string& hint = message_list[MESSAGE_SETTINGS_HINT];
-        p.text(320 - p.textWidth(hint) / 2, row_y0 + 4 * row_step + 4.f, hint, rgb(160, 160, 160));
+        p.text(320 - p.textWidth(hint) / 2, row_y0 + 5 * row_step + 4.f, hint, rgb(160, 160, 160));
         p.setFont(pb::FONT_DEFAULT);
         draw_back_button(selected == ROW_BACK);
         p.flip();

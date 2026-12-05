@@ -4,10 +4,12 @@
 // hands finished frames over to the Axmol render thread and feeds input back.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -129,6 +131,23 @@ enum ShapeId
     SHAPE_BODY = 0,  // body outline of the character info screen (was graphics/Body.png), see BodyShape.h
     SHAPE_COUNT
 };
+// How MainScene shows the DrawNode graphics (creatures, webs, shapes); settings menu and F2 switch it.
+enum DrawMode
+{
+    DRAW_MODE_DRAWNODE = 0,  // redrawn live as ax::DrawNode every frame (the old way)
+    DRAW_MODE_SPRITE,        // baked once per frame/size with DrawNodeToSprite, shown as plain sprites (default)
+    DRAW_MODE_POLYGON,       // like SPRITE, but trimmed to the outline with ax::AutoPolygon (writes PNGs, slow to bake)
+    DRAW_MODE_COUNT
+};
+constexpr std::string_view drawModeName(int mode)
+{
+    return mode == DRAW_MODE_DRAWNODE ? "DrawNode" : mode == DRAW_MODE_POLYGON ? "SpritePolygon" : "Sprite";
+}
+constexpr int drawModeFromName(std::string_view name)
+{
+    return name == "DrawNode" ? DRAW_MODE_DRAWNODE : name == "SpritePolygon" ? DRAW_MODE_POLYGON : DRAW_MODE_SPRITE;
+}
+
 // native size of SHAPE_BODY in its own units = pixel size of the old Body.png
 constexpr float BODY_SHAPE_W = 379.f, BODY_SHAPE_H = 811.f;
 
@@ -285,6 +304,16 @@ public:
     // on-screen controller buttons (settings switch); written by the game thread, read by MainScene
     void setControllerVisible(bool v) { _controllerVisible = v; }
     bool controllerVisible() const { return _controllerVisible; }
+    // drawing mode of the DrawNode graphics (pb::DrawMode). The game thread sets it from the preferences; the F2 key
+    // (main thread) cycles it and the game thread then saves it through the hook (called from flip()).
+    void setDrawMode(int mode) { _drawMode = std::clamp(mode, 0, DRAW_MODE_COUNT - 1); }
+    int drawMode() const { return _drawMode; }
+    void cycleDrawModeFromKey()
+    {
+        _drawMode    = (_drawMode + 1) % DRAW_MODE_COUNT;
+        _drawModeKey = true;
+    }
+    void setDrawModeSaveHook(std::function<void(int)> hook) { _drawModeSaveHook = std::move(hook); }
     std::optional<std::string> takeScreenshotRequest();
     void signalFrameDone();
     bool takeListMenu(ListMenuState& io);  // true if open/content/selection changed (spec copied on content change)
@@ -309,6 +338,9 @@ private:
     std::condition_variable _cv;
     std::atomic<bool> _quit{false};
     std::atomic<bool> _controllerVisible{false};
+    std::atomic<int> _drawMode{DRAW_MODE_SPRITE};
+    std::atomic<bool> _drawModeKey{false};
+    std::function<void(int)> _drawModeSaveHook;  // game thread only
 
     std::vector<Sheet> _sheets;
 

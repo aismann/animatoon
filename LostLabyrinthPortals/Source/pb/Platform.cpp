@@ -374,6 +374,9 @@ void Platform::text(float x, float y, const std::string& s, uint32_t fg, uint32_
 
 void Platform::flip()
 {
+    // F2 changed the drawing mode on the main thread: let the game save it (game thread, outside the lock)
+    if (_drawModeKey.exchange(false) && _drawModeSaveHook)
+        _drawModeSaveHook(_drawMode);
     std::unique_lock lk(_mtx);
     checkQuit();
     _front          = _back;  // keep _back: drawing persists until clearScreen(); copy reuses _front's memory

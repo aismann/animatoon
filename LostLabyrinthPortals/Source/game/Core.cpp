@@ -165,12 +165,18 @@ void load_preferences()
 {
     preferences = preferences_struct{};
     reset_key_bindings();
+    // F2 in MainScene switches the drawing mode: keep the preferences in step and save them
+    P().setDrawModeSaveHook([](int mode) {
+        preferences.draw_mode = mode;
+        save_preferences();
+    });
     XmlDoc d;
     // user preferences live in the writable dir, defaults ship with the game
     std::string path = P().writeRoot() + "/config/preferences.xml";
     if (!pb::fileExists(path))
         path = res_path("config/preferences.xml");
     P().setControllerVisible(preferences.touch_controller != 0);
+    P().setDrawMode(preferences.draw_mode);
     if (!d.load(path))
         return;
     for (auto& a : d.root->attrs)
@@ -193,8 +199,11 @@ void load_preferences()
             preferences.touch_controller = a.second == "yes";
         else if (a.first == "stack_items")
             preferences.stack_items = a.second == "yes";
+        else if (a.first == "draw_mode")
+            preferences.draw_mode = pb::drawModeFromName(a.second);
     }
     P().setControllerVisible(preferences.touch_controller != 0);
+    P().setDrawMode(preferences.draw_mode);
 }
 
 void save_preferences()
@@ -212,6 +221,7 @@ void save_preferences()
     d.root->set("sfx", preferences.sfx ? "yes" : "no");
     d.root->set("touch_controller", preferences.touch_controller ? "yes" : "no");
     d.root->set("stack_items", preferences.stack_items ? "yes" : "no");
+    d.root->set("draw_mode", std::string(pb::drawModeName(preferences.draw_mode)));
     d.save(P().writeRoot() + "/config/preferences.xml");
 }
 

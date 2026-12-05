@@ -34,7 +34,13 @@ public:
         ax::Sprite* sprite = nullptr;  // template, never shown itself; copy it with apply()
         ax::Vec2 size;                 // DrawNode box (0,0)..size, without the padding
         float pad = 0;                 // transparent margin baked around the box (units)
+        float edge = 0;                // extra margin DrawNodeToSprite adds itself (1 unit on AutoPolygon bakes)
+        bool polygon = false;          // trimmed mesh (ax::AutoPolygon) instead of a quad
     };
+
+    // AutoPolygon mode (pb::DRAW_MODE_POLYGON): new bakes are trimmed to their outline. Changing it clears the cache.
+    void setPolygon(bool on);
+    bool polygon() const { return _polygon; }
 
     // Baked picture for `key` (any value that identifies graphic + frame + resolution, see makeKey), or
     // nullptr if it is not ready yet. In that case a bake is started: `draw` fills a fresh DrawNode in the
@@ -43,7 +49,7 @@ public:
     const Baked* get(uint64_t key, const ax::Vec2& size, float pad, float scale, const DrawFn& draw);
 
     // true while this frame may still start bakes (see kMaxBakesPerFrame); used to bake ahead
-    bool canBake() const { return _bakesStarted < kMaxBakesPerFrame; }
+    bool canBake() const { return _bakesStarted < maxBakesPerFrame(); }
 
     // Shows `b` on `dst`: sx / sy = design units per DrawNode unit (like DrawNode::setScale), `anchor` = anchor
     // point of the box without padding (e.g. 0.5,0.5 for the creatures, 0,0 for webs). Position, rotation,
@@ -67,6 +73,7 @@ public:
 
     // most pictures started per frame; the rest waits for the next frames (they are drawn live meanwhile)
     static constexpr int kMaxBakesPerFrame = 12;
+    static constexpr int kMaxPolygonBakesPerFrame = 3;  // each one writes and reads back a PNG
     // texture memory kept; the least recently used pictures are dropped beyond that
     static constexpr size_t kBudgetBytes = 128u * 1024u * 1024u;
 
@@ -79,6 +86,9 @@ private:
         uint64_t lastUse   = 0;
     };
     void evict();
+    void release(Entry& e);
+    int maxBakesPerFrame() const { return _polygon ? kMaxPolygonBakesPerFrame : kMaxBakesPerFrame; }
+    bool _polygon = false;
 
     std::unordered_map<uint64_t, Entry> _entries;
     size_t _bytes     = 0;

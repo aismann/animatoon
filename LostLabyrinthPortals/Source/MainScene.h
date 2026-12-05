@@ -36,6 +36,7 @@ private:
     void animateWebs();       // spider webs (pb::Cmd::Web): baked sprite frame or live DrawNode
     void refreshShapes();     // static vector shapes (pb::Cmd::Shape): swap in the baked sprite once it is ready
     float updateBakeScale();  // screen pixels per design unit; clears the baked pictures when it changed
+    void applyDrawMode(int mode);  // pb::DrawMode from the settings / F2: resets the cache and the display sprites
     void setupController();
     void syncTextInput();  // shows / hides the ui::EditBox the game thread asked for (pb::Platform::textInputOpen)
 
@@ -52,6 +53,8 @@ private:
     // DrawNodes are only drawn live until the picture for the current frame is baked.
     ShapeSpriteCache _baked;
     float _bakeScale = 0;  // screen pixels per design unit the pictures were baked for
+    int _drawMode    = -1;  // pb::DrawMode in use (-1 = not applied yet)
+    ax::Label* _drawModeLabel = nullptr;  // "Draw mode: ..." shown briefly after a switch
     std::array<ax::DrawNode*, pb::SHAPE_COUNT> _shapes{};  // vector graphics for pb::Cmd::Shape (e.g. body outline)
     std::array<ax::Sprite*, pb::SHAPE_COUNT> _shapeSprites{};  // their baked pictures
     std::array<ax::Vec2, pb::SHAPE_COUNT> _shapeDrawSize{};    // size the shape was last presented with

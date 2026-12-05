@@ -95,6 +95,23 @@ TEST(pb_strings)
     CHECK(pb::rgb(1, 2, 3) == 0x030201u);
 }
 
+TEST(draw_mode_preference)
+{
+    for (int m = 0; m < pb::DRAW_MODE_COUNT; ++m)
+        CHECK(pb::drawModeFromName(pb::drawModeName(m)) == m);
+    CHECK(pb::drawModeFromName("unknown") == pb::DRAW_MODE_SPRITE);  // default
+    // saved and loaded through ll::preferences.xml in the writable folder
+    ll::preferences.draw_mode = pb::DRAW_MODE_POLYGON;
+    ll::save_preferences();
+    ll::load_preferences();
+    CHECK(ll::preferences.draw_mode == pb::DRAW_MODE_POLYGON);
+    CHECK(pb::Platform::get().drawMode() == pb::DRAW_MODE_POLYGON);
+    ll::preferences.draw_mode = pb::DRAW_MODE_SPRITE;
+    ll::save_preferences();
+    ll::load_preferences();
+    CHECK(pb::Platform::get().drawMode() == pb::DRAW_MODE_SPRITE);
+}
+
 TEST(pb_resources)
 {
     CHECK(pb::fileExists("res:data/items.xml"));
