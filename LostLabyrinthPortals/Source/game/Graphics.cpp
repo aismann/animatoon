@@ -46,14 +46,14 @@ void load_sprites()
                 sheets[s.id] = -1;
                 continue;
             }
-            error_message(std::string("load_sprites(): can't load ") + s.file);
+            error_message("load_sprites(): can't load {}", s.file);
         }
         sheets[s.id] = P().loadSheet(s.file);
     }
     for (int i = 0; i < 7; ++i)
         sheets[SPRITE_LIGHT1 + i] = P().loadSheet("graphics/light" + str(i + 1) + ".png");
     for (int i = 0; i < SPRITE_COUNT; ++i)
-        tile_columns[i] = sheets[i] >= 0 ? imax(1, P().sheet(sheets[i]).w / 32) : 1;
+        tile_columns[i] = sheets[i] >= 0 ? std::max(1, P().sheet(sheets[i]).w / 32) : 1;
 }
 
 // draws tile `tile` of a 32x32 tile sheet
@@ -67,7 +67,7 @@ void draw_sheet_tile(int sheet, int tile, float x, float y, bool transparent, in
 
 void draw_map_tile(const map_struct& map, int tile, float x, float y, bool transparent)
 {
-    int cols = imax(1, map.tileset.columns);
+    int cols = std::max(1, map.tileset.columns);
     int ty   = tile / cols;
     int tx   = tile - ty * cols;
     P().blit(map.tileset.sheet, tx * 32, ty * 32, 32, 32, x, y, 255, !transparent);
@@ -759,7 +759,7 @@ void animation(const std::string& name, int x, int y, int param)
         return display_tile_flood_animation(SPRITE_FX_WIND);
     if (name == "cross flood")
         return display_tile_flood_animation(SPRITE_FX_CROSS);
-    error_message("animation(): unknown animation: \"" + name + "\"");
+    error_message("animation(): unknown animation: \"{}\"", name);
 }
 
 // ================================================================ menu (menu.pb)
@@ -959,7 +959,7 @@ void text_screen(int title_msg, int text_msg)
     std::vector<std::string> lines = layout_text(message_list[text_msg], area_w);
     const int line_h               = 18;
     const int visible              = area_h / line_h;
-    const int max_top              = imax(0, (int)lines.size() - visible);
+    const int max_top              = std::max(0, (int)lines.size() - visible);
     int top = 0, drag_y = -1, drag_top = 0;
     bool leave = false, key_lock = p.keyPushed(pb::K_ALL);  // the key that opened the page may still be held
     p.takeClick();
@@ -1015,7 +1015,7 @@ void text_screen(int title_msg, int text_msg)
         }
         else
             drag_y = -1;
-        top = imax(0, imin(top, max_top));
+        top = std::max(0, std::min(top, max_top));
 
         draw_standard_frame(message_list[title_msg]);
         p.setFont(pb::FONT_DEFAULT);
@@ -1030,7 +1030,7 @@ void text_screen(int title_msg, int text_msg)
         if (max_top > 0)
         {
             // scroll bar
-            int bar_h = imax(20, area_h * visible / (int)lines.size());
+            int bar_h = std::max(20, area_h * visible / (int)lines.size());
             int bar_y = area_y + (area_h - bar_h) * top / max_top;
             p.box(606, (float)area_y, 4, (float)area_h, rgb(60, 30, 0));
             p.box(606, (float)bar_y, 4, (float)bar_h, kMenuColor);

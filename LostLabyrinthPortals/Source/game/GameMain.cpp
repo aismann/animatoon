@@ -598,7 +598,7 @@ void game_main()
                 }
                 for (int i = 1; i < MAX_NUMBER_OF_POWERS; ++i)
                     if (current_character.power[i].cooldown > 0)
-                        current_character.power[i].cooldown = imax(0, current_character.power[i].cooldown - 1);
+                        current_character.power[i].cooldown = std::max(0, current_character.power[i].cooldown - 1);
                 move_all_monster();
                 monster_attacks_character(current_character.xpos, current_character.ypos - 1);
                 monster_attacks_character(current_character.xpos + 1, current_character.ypos);

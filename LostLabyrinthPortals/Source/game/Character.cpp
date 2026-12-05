@@ -93,7 +93,7 @@ void load_abilities_db()
         reset_ability(a);
     XmlDoc d;
     if (!d.load(res_path("data/abilities.xml")))
-        error_message("load_abilities_db(): could not open data/abilities.xml: " + d.error);
+        error_message("load_abilities_db(): could not open data/abilities.xml: {}", d.error);
     for (auto& n : d.root->children)
     {
         if (n->name != "ability")
@@ -155,9 +155,9 @@ void load_abilities_db()
             else if (k == "hit_attribute_name") na.hit_attribute_name = v;
         }
         if (id < 1 || id >= MAX_NUMBER_OF_ABILITIES)
-            error_message("load_abilities_db(): wrong ability id " + str(id));
+            error_message("load_abilities_db(): wrong ability id {}", id);
         if (!ability_db[id].name.empty())
-            error_message("load_abilities_db(): ability id " + str(id) + " is used twice");
+            error_message("load_abilities_db(): ability id {} is used twice", id);
         na.name_display = na.name;
         ability_db[id] = na;
         auto& ab = ability_db[id];
@@ -168,7 +168,7 @@ void load_abilities_db()
             if (c->name == "attribute_bonus")
             {
                 if (bonus_idx >= MAX_NUMBER_OF_ATTRIBUTE_BONI)
-                    error_message("too many attribute_bonus tags for ability " + ab.name);
+                    error_message("too many attribute_bonus tags for ability {}", ab.name);
                 attribute_bonus_struct b;
                 for (auto& at : c->attrs)
                 {
@@ -183,7 +183,7 @@ void load_abilities_db()
             else if (c->name == "cap")
             {
                 if (cap_idx >= MAX_NUMBER_OF_ABILITY_CAPS)
-                    error_message("too many cap tags for ability " + ab.name);
+                    error_message("too many cap tags for ability {}", ab.name);
                 ability_cap_struct b;
                 for (auto& at : c->attrs)
                 {
@@ -199,7 +199,7 @@ void load_abilities_db()
             else if (c->name == "requirement")
             {
                 if (req_idx >= MAX_NUMBER_OF_ABILITY_REQUIREMENTS)
-                    error_message("too many requirement tags for ability " + ab.name);
+                    error_message("too many requirement tags for ability {}", ab.name);
                 ability_requirement_struct b;
                 for (auto& at : c->attrs)
                 {
@@ -230,7 +230,7 @@ void load_abilities_db()
                 if (!b.message.empty() && !lang.empty() && lang == preferences.language)
                 {
                     if (disp_idx >= MAX_NUMBER_OF_ABILITY_DISPLAYS)
-                        error_message("too many display tags for ability " + ab.name);
+                        error_message("too many display tags for ability {}", ab.name);
                     ab.display[disp_idx++] = b;
                 }
             }
@@ -263,7 +263,7 @@ void load_abilities_db()
                     else if (at.first == "percentage_bonus") b.percentage_bonus = (int)val(v);
                 }
                 if (adj_idx >= MAX_NUMBER_OF_ABILITY_ADJUSTMENTS)
-                    error_message("too many adjustment tags for ability " + ab.name);
+                    error_message("too many adjustment tags for ability {}", ab.name);
                 ab.adjustment[adj_idx++] = b;
             }
             else if (c->name == "starting_equipment")
@@ -278,7 +278,7 @@ void load_abilities_db()
                 if (b.item > 0 || !b.item_name.empty())
                 {
                     if (eq_idx >= MAX_NUMBER_OF_ABILITY_STARTING_EQUIPMENT)
-                        error_message("too many starting_equipment tags for ability " + ab.name);
+                        error_message("too many starting_equipment tags for ability {}", ab.name);
                     ab.starting_equipment[eq_idx++] = b;
                 }
             }
@@ -360,7 +360,7 @@ void save_character(char_struct& c, const std::string& path)
         }
     }
     if (!d.save(path))
-        error_message("save_character: could not save " + path);
+        error_message("save_character: could not save {}", path);
 }
 
 void load_character(char_struct& c, const std::string& path)
@@ -369,7 +369,7 @@ void load_character(char_struct& c, const std::string& path)
     inventory.clear();
     XmlDoc d;
     if (!d.load(path))
-        error_message("load_character(): could not open " + path + ": " + d.error);
+        error_message("load_character(): could not open {}: {}", path, d.error);
     XmlNode* m = d.root.get();
     for (auto& a : m->attrs)
     {
@@ -431,7 +431,7 @@ void load_character(char_struct& c, const std::string& path)
             it.fuel = (int)val(n->attrOr("fuel", "0"));
             it.magic_bonus = (int)val(n->attrOr("magic_bonus", "0"));
             // older savegames stacked identical items: split them into one slot per item
-            for (int n2 = 0; n2 < (preferences.stack_items ? 1 : imax(1, it.amount)) && it.type > 0; ++n2)
+            for (int n2 = 0; n2 < (preferences.stack_items ? 1 : std::max(1, it.amount)) && it.type > 0; ++n2)
             {
                 item_in_inventory_struct one = it;
                 one.amount = preferences.stack_items ? it.amount : 1;
@@ -484,7 +484,7 @@ int attribute_max_val(int id, int cap_, int power_adj, int item_adj)
     {
         int cap = attribute_cap(id);
         if (cap != -1)
-            rc = imin(rc, cap);
+            rc = std::min(rc, cap);
     }
     if (power_adj == 1)
         rc += current_character.ability[id].power_adjustment;
@@ -506,7 +506,7 @@ int attribute_current_val(int id, int cap_, int power_adj, int item_adj)
     {
         int cap = attribute_cap(id);
         if (cap != -1)
-            rc = imin(rc, cap);
+            rc = std::min(rc, cap);
     }
     if (power_adj == 1 && db.change_per_move == 0)
         rc += ab.power_adjustment;
@@ -672,7 +672,7 @@ static void experience_list_open()
     spec.h         = 32.f * (EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN + 1);
     spec.rowHeight = 32;
     spec.textX     = (float)(EXPERIENCE_SCREEN_ABILITIES_LEFT_BORDER - 20);
-    const int cols = imax(1, tile_columns[SPRITE_ABILITIES]);
+    const int cols = std::max(1, tile_columns[SPRITE_ABILITIES]);
     for (int i : xp_ability_ids())
     {
         pb::ListMenuEntry e;
@@ -874,12 +874,12 @@ void experience(int experience_points, int game_start)
             }
             if (p.keyPushed(pb::K_PAGE_DOWN) && !key_lock)
             {
-                selected_entry = imin(number_of_entries - 1, selected_entry + EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN);
+                selected_entry = std::min(number_of_entries - 1, selected_entry + EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN);
                 key_lock       = true;
             }
             if (p.keyPushed(pb::K_PAGE_UP) && !key_lock)
             {
-                selected_entry = imax(0, selected_entry - EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN);
+                selected_entry = std::max(0, selected_entry - EXPERIENCE_SCREEN_ABILITIES_ON_SCREEN);
                 key_lock       = true;
             }
             // wheel outside the list moves the selection; over the list the ListView scrolls by itself
@@ -913,7 +913,7 @@ void experience(int experience_points, int game_start)
                 }
             }
             if (selected_entry > number_of_entries - 1)
-                selected_entry = imax(0, number_of_entries - 1);
+                selected_entry = std::max(0, number_of_entries - 1);
             if (update_screen)
             {
                 selected_ability_id = experience_screen(selected_entry, number_of_entries, 0, title);
@@ -992,9 +992,9 @@ void reduce_ability(int id, int value, int negative_value_allowed)
     auto& a = current_character.ability[id];
     a.attribute_current_value -= value;
     if (ability_db[id].minimum != -1)
-        a.attribute_current_value = imax(a.attribute_current_value, ability_db[id].minimum);
+        a.attribute_current_value = std::max(a.attribute_current_value, ability_db[id].minimum);
     if (negative_value_allowed == 0)
-        a.attribute_current_value = imax(a.attribute_current_value, 0);
+        a.attribute_current_value = std::max(a.attribute_current_value, 0);
     update_abilities_adjustment_other();
 }
 
@@ -1003,7 +1003,7 @@ int increase_attribute(int id, int value)
     int rc = value;
     auto& a = current_character.ability[id];
     if (ability_db[id].depletable == 1)
-        rc = imin(a.attribute_max_value - a.attribute_current_value, value);
+        rc = std::min(a.attribute_max_value - a.attribute_current_value, value);
     a.attribute_current_value += rc;
     update_abilities_adjustment_other();
     return rc;
@@ -1013,7 +1013,7 @@ int modify_attribute(int id, int value)
 {
     int rc = value;
     if (id < 1 || id >= MAX_NUMBER_OF_ABILITIES)
-        error_message("modify_attribute(): wrong attribute id " + str(id));
+        error_message("modify_attribute(): wrong attribute id {}", id);
     if (value > 0)
         rc = increase_attribute(id, value);
     else
@@ -1027,7 +1027,7 @@ int modify_buffer_attribute(int id, int value)
     int rc = value;
     for (int i = 1; i < MAX_NUMBER_OF_ABILITIES; ++i)
         if (ability_db[i].buffer_for_attribute == id && id > 0 && rc > 0)
-            rc = imax(0, rc - modify_attribute(i, rc));
+            rc = std::max(0, rc - modify_attribute(i, rc));
     return rc;
 }
 
@@ -1081,7 +1081,7 @@ int character_damage_buffer(int damage)
                     {
                         play_sound("hit");
                         animation(ability_db[j].buffer_animation, 6, 6, rc);
-                        rc = imax(0, rc - std::abs(modify_attribute(j, -rc)));
+                        rc = std::max(0, rc - std::abs(modify_attribute(j, -rc)));
                     }
     return rc;
 }

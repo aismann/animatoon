@@ -5,12 +5,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 using namespace ax;
 
 namespace
 {
-constexpr float kPi = 3.14159265f;
+constexpr float kPi = std::numbers::pi_v<float>;
 
 const Color kBody(0.66f, 0.52f, 0.32f, 1);     // sandy brown
 const Color kSpots(0.38f, 0.27f, 0.14f, 1);    // dark mottling

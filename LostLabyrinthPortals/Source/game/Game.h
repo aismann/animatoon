@@ -1,6 +1,8 @@
 // Lost Labyrinth: Portals - shared globals and function declarations
 #pragma once
 
+#include <algorithm>
+#include <format>
 #include <functional>
 #include <list>
 #include <string>
@@ -11,8 +13,6 @@
 namespace ll
 {
 
-using pb::imax;
-using pb::imin;
 using pb::rgb;
 using pb::rnd;
 
@@ -58,7 +58,12 @@ std::string save_path(const std::string& rel);  // savegame dir (writable)
 bool compare_string_lists(const std::string& a, const std::string& b, char sep = '|');
 std::string add_string_list(std::string list, const std::string& add, char sep = '|');
 std::string replace_string(std::string s, const std::string& what, const std::string& with, bool nocase = false);
-void error_message(const std::string& msg);
+[[noreturn]] void error_message(const std::string& msg);
+template <class... Args>
+[[noreturn]] void error_message(std::format_string<Args...> fmt, Args&&... args)
+{
+    error_message(std::format(fmt, std::forward<Args>(args)...));
+}
 std::string yes_no_attr(const pb::XmlNode& n, const char* a);
 
 // ---------------------------------------------------------------- preferences / messages / sound

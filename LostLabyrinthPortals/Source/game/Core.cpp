@@ -75,10 +75,10 @@ std::string file_part(const std::string& p)
     return pb::filePart(p);
 }
 
-void error_message(const std::string& msg)
+[[noreturn]] void error_message(const std::string& msg)
 {
     // the original showed a requester and ended the program
-    fprintf(stderr, "[Lost Labyrinth] ERROR: %s\n", msg.c_str());
+    std::fputs(std::format("[Lost Labyrinth] ERROR: {}\n", msg).c_str(), stderr);
     program_ends = 1;
     P().requestQuit();
     throw pb::QuitException{};
@@ -222,7 +222,7 @@ void load_message_list()
         message_list[i] = "??? missing message ID " + str(i) + " ???";
     XmlDoc d;
     if (!d.load(res_path("data/messages.xml")))
-        error_message("load_message_list(): could not open data/messages.xml: " + d.error);
+        error_message("load_message_list(): could not open data/messages.xml: {}", d.error);
     for (auto& m : d.root->children)
     {
         if (m->name != "message")
@@ -329,7 +329,7 @@ void load_tile_type_definition(tileset_struct& ts)
     std::string path = res_path("tilesets/" + file_part(ts.definition_filename));
     XmlDoc d;
     if (!d.load(path))
-        error_message("load_tile_type_definition(): could not open " + path + ": " + d.error);
+        error_message("load_tile_type_definition(): could not open {}: {}", path, d.error);
     reset_tile_type_db(ts);
     for (auto& n : d.root->children)
     {
@@ -432,7 +432,7 @@ void load_tileset(tileset_struct& ts)
 {
     std::string rel = "tilesets/" + file_part(ts.image_filename);
     if (pb::fileSize(res_path(rel)) < 0)
-        error_message("load_tileset: cannot find tileset image file " + rel);
+        error_message("load_tileset: cannot find tileset image file {}", rel);
     ts.sheet   = P().loadSheet(rel);
     ts.columns = P().sheet(ts.sheet).w / 32;
     ts.rows    = P().sheet(ts.sheet).h / 32;
@@ -483,7 +483,7 @@ bool random_field(map_struct& m, coordinates_struct& c, int tile_type, int limit
 void set_map_tile_type(map_struct& m, int x, int y, int tile_type)
 {
     if (tile_type < 0 || tile_type >= MAX_NUMBER_OF_TILE_TYPES)
-        error_message("set_map_tile_type: wrong tile_type: " + str(tile_type));
+        error_message("set_map_tile_type: wrong tile_type: {}", tile_type);
     if (!in_map(x, y))
         return;
     fld(m, x, y).tile_type = tile_type;
@@ -829,7 +829,7 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
     reset_map(m);
     XmlDoc d;
     if (!d.load(path))
-        error_message("load_map(): could not open map file " + path + ": " + d.error);
+        error_message("load_map(): could not open map file {}: {}", path, d.error);
     XmlNode* root = d.root.get();
     for (auto& a : root->attrs)
     {
@@ -1012,8 +1012,8 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
             // "2" or "1-3" (random size range)
             auto range = [](const std::string& v, int& lo, int& hi) {
                 size_t dash = v.find('-', 1);
-                lo          = imax(1, (int)val(v));
-                hi          = dash == std::string::npos ? 0 : imax(lo, (int)val(v.substr(dash + 1)));
+                lo          = std::max(1, (int)val(v));
+                hi          = dash == std::string::npos ? 0 : std::max(lo, (int)val(v.substr(dash + 1)));
                 if (hi == lo)
                     hi = 0;
             };
@@ -1123,9 +1123,9 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
     if (load_tileset_)
     {
         if (m.tileset.definition_filename.empty())
-            error_message("load_map(): no tileset definition filename in " + path);
+            error_message("load_map(): no tileset definition filename in {}", path);
         if (m.tileset.image_filename.empty())
-            error_message("load_map(): no tileset image filename in " + path);
+            error_message("load_map(): no tileset image filename in {}", path);
         load_tileset(m.tileset);
     }
     m.filename = file_part(path);
@@ -1141,9 +1141,9 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
                     w.random = 1;
                     std::string wv = c->attrOr("w", "1"), hv = c->attrOr("h", "1");
                     size_t dw = wv.find('-', 1), dh = hv.find('-', 1);
-                    w.width      = imax(1, (int)val(wv));
+                    w.width      = std::max(1, (int)val(wv));
                     w.width_max  = dw == std::string::npos ? 0 : (int)val(wv.substr(dw + 1));
-                    w.height     = imax(1, (int)val(hv));
+                    w.height     = std::max(1, (int)val(hv));
                     w.height_max = dh == std::string::npos ? 0 : (int)val(hv.substr(dh + 1));
                     w.style      = web_style_from_name(c->attrOr("style"));
                     w.seed       = (int)val(c->attrOr("seed", "0"));
@@ -1192,7 +1192,7 @@ std::string web_anchor_name(const map_web_struct& w)
 {
     if (w.anchor_random)
         return "random";
-    return kWebAnchors[imax(-1, imin(1, w.anchor_y)) + 1][imax(-1, imin(1, w.anchor_x)) + 1];
+    return kWebAnchors[std::clamp(w.anchor_y, -1, 1) + 1][std::clamp(w.anchor_x, -1, 1) + 1];
 }
 void web_anchor_from_name(const std::string& s, map_web_struct& w)
 {
@@ -1255,7 +1255,7 @@ void place_random_webs(map_struct& m)
     // used part of the map: everything that differs from the default tile, monsters, items, dungeons
     int ux1 = MAP_DIMENSION_X, uy1 = MAP_DIMENSION_Y, ux2 = -1, uy2 = -1;
     auto use = [&](int x, int y) {
-        ux1 = imin(ux1, x), uy1 = imin(uy1, y), ux2 = imax(ux2, x), uy2 = imax(uy2, y);
+        ux1 = std::min(ux1, x), uy1 = std::min(uy1, y), ux2 = std::max(ux2, x), uy2 = std::max(uy2, y);
     };
     for (int y = 0; y < MAP_DIMENSION_Y; ++y)
         for (int x = 0; x < MAP_DIMENSION_X; ++x)
@@ -1317,12 +1317,12 @@ void place_random_webs(map_struct& m)
                 for (int yy = y; yy < y + sh; ++yy)
                     score += web_anchor_field(m, x - 1, yy) + web_anchor_field(m, x + sw, yy);
                 spots.push_back({x, y, score});
-                best = imax(best, score);
+                best = std::max(best, score);
             }
         // prefer spots between trees / stones, but not always the very best one
         std::vector<Spot> good;
         for (auto& s : spots)
-            if (s.score >= imax(1, (best + 1) / 2))
+            if (s.score >= std::max(1, (best + 1) / 2))
                 good.push_back(s);
         if (good.empty())
             good = spots;
@@ -1482,7 +1482,7 @@ void save_map(map_struct& m, const std::string& path)
         n->set("traps_per_level", str(dg.traps_per_level));
     }
     if (!d.save(path))
-        error_message("save_map(): could not save " + path);
+        error_message("save_map(): could not save {}", path);
 }
 
 // ================================================================ dungeon generation
@@ -1771,9 +1771,9 @@ int enter_field()
                 {
                     int cur = current_character.ability[ma.amount_reduced_by_ability].attribute_current_value;
                     if (negative_amount)
-                        amount = imin(0, amount + cur);
+                        amount = std::min(0, amount + cur);
                     else
-                        amount = imax(0, amount - cur);
+                        amount = std::max(0, amount - cur);
                 }
                 amount        = modify_attribute(ability, amount);
                 message_line2 = ability_db[ability].name_display;
@@ -1864,7 +1864,7 @@ int current_light_radius()
         }
     if (blind == 1)
         rc = 0;
-    return imax(0, imin(8, rc));
+    return std::clamp(rc, 0, 8);
 }
 
 int detect_hidden_fields()

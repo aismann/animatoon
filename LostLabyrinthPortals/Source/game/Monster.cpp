@@ -21,7 +21,7 @@ void load_monster_db()
         reset_monster_type(m);
     XmlDoc d;
     if (!d.load(res_path("data/monster.xml")))
-        error_message("load_monster_db(): could not open data/monster.xml: " + d.error);
+        error_message("load_monster_db(): could not open data/monster.xml: {}", d.error);
     for (auto& n : d.root->children)
     {
         if (n->name != "monster")
@@ -50,7 +50,7 @@ void load_monster_db()
             else if (k == "vulnerable") nm.vulnerable_class = v;
         }
         if (id < 1 || id >= MAX_NUMBER_OF_MONSTER_TYPES || nm.name.empty())
-            error_message("load_monster_db(): invalid monster entry id=" + str(id));
+            error_message("load_monster_db(): invalid monster entry id={}", id);
         monster_type_db[id] = nm;
         int aff_idx = 0;
         for (auto& c : n->children)
@@ -79,7 +79,7 @@ void load_monster_db()
                     else if (k == "message") af.message = v;
                 }
                 if (aff_idx >= MAX_NUMBER_OF_MONSTER_AFFLICTIONS)
-                    error_message("load_monster_db(): too many afflictions for monster " + str(id));
+                    error_message("load_monster_db(): too many afflictions for monster {}", id);
                 monster_type_db[id].affliction[aff_idx] = af;
                 for (auto& g : c->children)
                     if (g->name == "message" && g->attrOr("language") == preferences.language)
@@ -242,13 +242,13 @@ void character_attacks_monster(map_struct&, int x, int y)
         chance_to_hit = sneaking_val(0);
         backstab_attack = 1;
     }
-    chance_to_hit = imax(10, imin(90, chance_to_hit));
+    chance_to_hit = std::clamp(chance_to_hit, 10, 90);
     target->alerted = 1;
     if (rnd(99) <= chance_to_hit)
     {
         hit = 1;
         play_sound("hit");
-        damage = imax(0, random_damage_in_melee() - monster_type_db[target->type].armor);
+        damage = std::max(0, random_damage_in_melee() - monster_type_db[target->type].armor);
         if (backstab_attack == 1)
         {
             damage += backstabbing_val(0);
@@ -312,14 +312,14 @@ void monster_attacks_character(int x, int y)
     int hit = 0, damage = 0;
     const auto& mt = monster_type_db[att->type];
     att->alerted = 1;
-    int chance_to_hit = imax(10, imin(90, mt.attack - defense_in_melee()));
+    int chance_to_hit = std::clamp(mt.attack - defense_in_melee(), 10, 90);
     if (rnd(99) <= chance_to_hit)
     {
         hit = 1;
         play_sound("hit");
         damage = rnd(mt.strength + 2) + 1;
         damage = character_damage_buffer(damage);
-        damage = imax(0, damage - random_armor_protection());
+        damage = std::max(0, damage - random_armor_protection());
         character_takes_damage(damage, message_list[MESSAGE_YOU_WERE_KILLED_BY] + " " + mt.name);
         for (int i = 0; i < MAX_NUMBER_OF_MONSTER_AFFLICTIONS; ++i)
         {
@@ -551,7 +551,7 @@ void monster_turn_ends()
         const auto& mt = monster_type_db[type];
         if (mt.regeneration > 0 && mo.hitpoints < mt.hitpoints)
         {
-            int value = imin(rnd(mt.regeneration - 1) + 1, mt.hitpoints - mo.hitpoints);
+            int value = std::min(rnd(mt.regeneration - 1) + 1, mt.hitpoints - mo.hitpoints);
             if (mo.xpos >= current_character.xpos - 6 && mo.xpos <= current_character.xpos + 6 &&
                 mo.ypos >= current_character.ypos - 6 && mo.ypos <= current_character.ypos + 6)
             {
@@ -559,7 +559,7 @@ void monster_turn_ends()
                         mt.tile, 3);
                 star_circle_animation(4, mo.xpos - current_character.xpos + 6, mo.ypos - current_character.ypos + 6);
             }
-            mo.hitpoints = imin(mo.hitpoints + value, mt.hitpoints);
+            mo.hitpoints = std::min(mo.hitpoints + value, mt.hitpoints);
         }
     }
 }

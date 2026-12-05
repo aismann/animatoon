@@ -58,7 +58,7 @@ void load_power_db()
         reset_power(p);
     XmlDoc d;
     if (!d.load(res_path("data/powers.xml")))
-        error_message("load_power_db(): could not open data/powers.xml: " + d.error);
+        error_message("load_power_db(): could not open data/powers.xml: {}", d.error);
     for (auto& n : d.root->children)
     {
         if (n->name != "power")
@@ -126,7 +126,7 @@ void load_power_db()
             else if (k == "field_effect") np.field_effect = v;
         }
         if (id < 1 || id >= MAX_NUMBER_OF_POWERS)
-            error_message("load_power_db(): wrong power id " + str(id));
+            error_message("load_power_db(): wrong power id {}", id);
         int req_idx = 0;
         for (auto& c : n->children)
         {
@@ -661,7 +661,7 @@ static void use_power_screen(power_selection_struct& ps, int row_offset)
     // 6x6 grid of the available powers, scrolled by row_offset (like the inventory)
     const std::vector<int> ids = available_power_ids();
     ps.selected_power_id = 0;
-    const int cols = imax(1, tile_columns[SPRITE_POWERS]);
+    const int cols = std::max(1, tile_columns[SPRITE_POWERS]);
     float sel_px = -1, sel_py = -1;
     for (int y = 0; y < 6; ++y)
         for (int x = 0; x < 6; ++x)
@@ -755,7 +755,7 @@ int use_power()
             if (ids[(size_t)i] == current_character.last_used_power_id)
             {
                 const int row = i / 6;
-                row_offset    = imax(0, row - 5);
+                row_offset    = std::max(0, row - 5);
                 ps.cursor.x   = i % 6;
                 ps.cursor.y   = row - row_offset;
             }
@@ -806,7 +806,7 @@ int use_power()
     {
         p.examineKeyboard();
         const int number_of_powers = (int)available_power_ids().size();
-        const int max_row_offset = imax(0, (number_of_powers + 5) / 6 - 6);
+        const int max_row_offset = std::max(0, (number_of_powers + 5) / 6 - 6);
         const bool menu_open = power_menu.menu_open == 1;
         bool menu_choose = false;
         if (p.keyReleased(pb::K_ESCAPE))
@@ -948,9 +948,9 @@ int use_power()
                     else if (tx >= 626 && ty >= 32 && ty < 32 + 6 * 32 && number_of_powers > 36)
                     {
                         if (ty < 32 + 3 * 32)
-                            row_offset = imax(0, row_offset - 1);
+                            row_offset = std::max(0, row_offset - 1);
                         else
-                            row_offset = imin(max_row_offset, row_offset + 1);
+                            row_offset = std::min(max_row_offset, row_offset + 1);
                     }
                 }
             }

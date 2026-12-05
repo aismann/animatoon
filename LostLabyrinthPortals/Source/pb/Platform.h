@@ -330,14 +330,6 @@ private:
 
 // ---------------------------------------------------------------- small helpers (PureBasic parity)
 int rnd(int maxInclusive);  // Random(n): 0..n inclusive
-inline int imin(int a, int b)
-{
-    return a < b ? a : b;
-}
-inline int imax(int a, int b)
-{
-    return a > b ? a : b;
-}
 
 std::string lcase(std::string s);
 std::string trim(std::string_view s);

@@ -68,7 +68,7 @@ void load_item_db()
         it = item_db_struct{};
     XmlDoc d;
     if (!d.load(res_path("data/items.xml")))
-        error_message("load_item_db(): could not open data/items.xml: " + d.error);
+        error_message("load_item_db(): could not open data/items.xml: {}", d.error);
     for (auto& n : d.root->children)
     {
         if (n->name != "item")
@@ -109,7 +109,7 @@ void load_item_db()
             else if (k == "power_name") ni.power_name = v;
         }
         if (id < 1 || id >= MAX_NUMBER_OF_ITEMS || ni.name.empty())
-            error_message("load_item_db(): invalid item entry id=" + str(id));
+            error_message("load_item_db(): invalid item entry id={}", id);
         ni.class_name = ni.class_;
         int bonus_idx = 0, unequip_idx = 0;
         for (auto& c : n->children)
@@ -131,13 +131,13 @@ void load_item_db()
                     else if (k == "duration") b.duration = (int)val(v);
                 }
                 if (bonus_idx >= MAX_NUMBER_OF_ITEM_ABILITY_BONI)
-                    error_message("load_item_db(): too many ability_bonus tags for item " + ni.name);
+                    error_message("load_item_db(): too many ability_bonus tags for item {}", ni.name);
                 ni.ability_bonus[bonus_idx++] = b;
             }
             else if (c->name == "unequip")
             {
                 if (unequip_idx >= MAX_NUMBER_OF_ITEM_UNEQUIP_CLASSES)
-                    error_message("load_item_db(): too many unequip tags for item " + ni.name);
+                    error_message("load_item_db(): too many unequip tags for item {}", ni.name);
                 ni.unequip_item_class[unequip_idx++] = c->attrOr("class");
             }
             else if (c->name == "name") { if (lang_ok) ni.name = c->text; }
@@ -218,9 +218,7 @@ static void draw_side_panel_frame()
 
 static std::string weight_text(int weight)
 {
-    char buf[32];
-    std::snprintf(buf, sizeof buf, "%.1f", (double)(weight / 10));  // integer division, as in the original
-    return buf;
+    return std::format("{:.1f}", static_cast<double>(weight / 10));  // integer division, as in the original
 }
 
 static void inventory_screen(cursor_struct& cursor, menu_struct& item_menu, int row_offset, int y_pixel_offset = 0)
@@ -445,7 +443,7 @@ void open_inventory()
             mouse_y = my;
             item_menu.mouse_x = mx;
             item_menu.mouse_y = my;
-            const int max_row_offset = imax(0, ((int)inventory.size() - 31) / 6);
+            const int max_row_offset = std::max(0, ((int)inventory.size() - 31) / 6);
             int cx = 0, cy = 0;
             if (moved && !down && !menu_open && inventory_cell_at(mx, my, cx, cy))
             {
@@ -512,9 +510,9 @@ void open_inventory()
                     {
                         // scroll bar: upper half one row up, lower half one row down
                         if (ty < 32 + INVENTORY_ROWS * 16)
-                            row_offset = imax(0, row_offset - 1);
+                            row_offset = std::max(0, row_offset - 1);
                         else
-                            row_offset = imin(max_row_offset, row_offset + 1);
+                            row_offset = std::min(max_row_offset, row_offset + 1);
                     }
                 }
             }
@@ -688,7 +686,7 @@ void open_inventory()
                     use_power_effect(db.power_id);
                 if (db.fuel_consumed_per_use)
                     if (auto* it = selected_item())
-                        it->fuel = imax(0, it->fuel - db.fuel_consumed_per_use);
+                        it->fuel = std::max(0, it->fuel - db.fuel_consumed_per_use);
                 if (db.consumed_after_use == 1)
                     character_loses_items();
                 if (db.turn_ends_after_use == 1)
@@ -731,7 +729,7 @@ static void split_inventory_stacks()
 void character_gets_item(int type, int amount, int fuel, int magic_bonus_)
 {
     if (fuel == -1)
-        fuel = item_db[type].fuel_randomized == 1 ? rnd(imax(1, item_db[type].fuel) - 1) + 1 : item_db[type].fuel;
+        fuel = item_db[type].fuel_randomized == 1 ? rnd(std::max(1, item_db[type].fuel) - 1) + 1 : item_db[type].fuel;
     if (magic_bonus_ == -1)
         magic_bonus_ = item_db[type].artefact == 1 ? magic_bonus() : 0;
     if (preferences.stack_items)
@@ -740,19 +738,19 @@ void character_gets_item(int type, int amount, int fuel, int magic_bonus_)
         for (auto& it : inventory)
             if (it.type == type && it.fuel == fuel && it.magic_bonus == magic_bonus_)
             {
-                it.amount += imax(1, amount);
+                it.amount += std::max(1, amount);
                 return;
             }
         item_in_inventory_struct n;
         n.type = type;
-        n.amount = imax(1, amount);
+        n.amount = std::max(1, amount);
         n.fuel = fuel;
         n.magic_bonus = magic_bonus_;
         inventory.push_back(n);
         return;
     }
     // default: every item holds its own inventory slot; `amount` copies are added
-    int count = imax(1, amount);
+    int count = std::max(1, amount);
     for (int i = 0; i < count; ++i)
     {
         item_in_inventory_struct n;
@@ -771,7 +769,7 @@ int character_loses_items(int amount_lost, int all)
     {
         if (it->selected == 1)
         {
-            rc += all == 1 ? it->amount : imin(amount_lost, it->amount);
+            rc += all == 1 ? it->amount : std::min(amount_lost, it->amount);
             it->amount -= amount_lost;
             if (it->amount < 1 || all == 1)
             {

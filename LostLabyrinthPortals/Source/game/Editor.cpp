@@ -146,7 +146,7 @@ std::vector<int> tile_ids()
         if (g_map.tileset.tile_type_db[i].in_use)
             v.push_back(i);
     if (v.empty())  // no definition: every tile of the image
-        for (int i = 0; i < imin(MAX_NUMBER_OF_TILE_TYPES, g_map.tileset.rows * g_map.tileset.columns); ++i)
+        for (int i = 0; i < std::min(MAX_NUMBER_OF_TILE_TYPES, g_map.tileset.rows * g_map.tileset.columns); ++i)
             v.push_back(i);
     return v;
 }
@@ -425,7 +425,7 @@ int picker(int kind, int current)
     int top        = 0;
     for (size_t i = 0; i < ids.size(); ++i)
         if (ids[i] == current)
-            top = imax(0, (int)i / cols - rows / 2);
+            top = std::max(0, (int)i / cols - rows / 2);
     p.takeClick();
     p.mouseWheel();
     bool key_lock = true;
@@ -442,17 +442,17 @@ int picker(int kind, int current)
         }
         int wheel = p.mouseWheel();
         if (wheel > 0)
-            top = imax(0, top - 2);
+            top = std::max(0, top - 2);
         else if (wheel < 0)
-            top = imin(imax(0, total_rows - rows), top + 2);
+            top = std::min(std::max(0, total_rows - rows), top + 2);
         if (p.takeClick())
         {
             if (hover >= 0)
                 return ids[hover];
             if (hit(mx, my, 20, 440, 100, 26))
-                top = imax(0, top - rows + 1);
+                top = std::max(0, top - rows + 1);
             else if (hit(mx, my, 130, 440, 100, 26))
-                top = imin(imax(0, total_rows - rows), top + rows - 1);
+                top = std::min(std::max(0, total_rows - rows), top + rows - 1);
             else if (hit(mx, my, 520, 440, 100, 26))
                 return -1;
         }
@@ -461,9 +461,9 @@ int picker(int kind, int current)
             if (p.keyPushed(pb::K_ESCAPE))
                 return -1;
             if (p.keyPushed(pb::K_UP) || p.keyPushed(pb::K_PAGE_UP))
-                top = imax(0, top - 1), key_lock = true;
+                top = std::max(0, top - 1), key_lock = true;
             if (p.keyPushed(pb::K_DOWN) || p.keyPushed(pb::K_PAGE_DOWN))
-                top = imin(imax(0, total_rows - rows), top + 1), key_lock = true;
+                top = std::min(std::max(0, total_rows - rows), top + 1), key_lock = true;
         }
         if (!p.keyPushed(pb::K_ALL))
             key_lock = false;
@@ -669,9 +669,9 @@ void property_screen(const std::string& title, const std::function<std::vector<P
 
         int wheel = p.mouseWheel();
         if (wheel > 0)
-            top = imax(0, top - 3);
+            top = std::max(0, top - 3);
         else if (wheel < 0)
-            top = imin(imax(0, n - rows), top + 3);
+            top = std::min(std::max(0, n - rows), top + 3);
 
         int activate = -1;
         bool leave   = false;
@@ -691,7 +691,7 @@ void property_screen(const std::string& title, const std::function<std::vector<P
                 if (std::abs(my - drag_y) > 8)
                     dragged = true;
                 if (dragged)
-                    top = imin(imax(0, n - rows), imax(0, drag_top - (my - drag_y) / row_h));
+                    top = std::min(std::max(0, n - rows), std::max(0, drag_top - (my - drag_y) / row_h));
             }
             else
             {
@@ -1373,9 +1373,9 @@ bool generate_dungeon_screen()
     });
     if (!go)
         return false;
-    g_gen.dimension_x       = imax(5, imin(MAP_DIMENSION_X - 2, g_gen.dimension_x));
-    g_gen.dimension_y       = imax(5, imin(MAP_DIMENSION_Y - 2, g_gen.dimension_y));
-    g_gen.entrance_to_level = imax(1, g_gen.entrance_to_level);
+    g_gen.dimension_x       = std::clamp(g_gen.dimension_x, 5, MAP_DIMENSION_X - 2);
+    g_gen.dimension_y       = std::clamp(g_gen.dimension_y, 5, MAP_DIMENSION_Y - 2);
+    g_gen.entrance_to_level = std::max(1, g_gen.entrance_to_level);
     if (g_gen.map_filename.empty())
         g_gen.map_filename = "map_generated";
     // the generator puts the way back where the character stands; current_character is reloaded when leaving
@@ -1410,19 +1410,19 @@ int next_web_style(int style)
 }
 void clamp_web(map_web_struct& w)
 {
-    w.width  = imax(1, imin(8, w.width));
-    w.height = imax(1, imin(8, w.height));
+    w.width  = std::clamp(w.width, 1, 8);
+    w.height = std::clamp(w.height, 1, 8);
     if (w.width_max)
-        w.width_max = imax(w.width, imin(8, w.width_max));
+        w.width_max = std::clamp(w.width_max, w.width, 8);
     if (w.height_max)
-        w.height_max = imax(w.height, imin(8, w.height_max));
-    w.anchor_x = imax(-1, imin(1, w.anchor_x));
-    w.anchor_y = imax(-1, imin(1, w.anchor_y));
+        w.height_max = std::clamp(w.height_max, w.height, 8);
+    w.anchor_x = std::clamp(w.anchor_x, -1, 1);
+    w.anchor_y = std::clamp(w.anchor_y, -1, 1);
     if (!w.random)
     {
         // x / y is the field of the middle (hub): keep all touched fields on the map
-        w.xpos = imax(-w.left_off(), imin(MAP_DIMENSION_X - w.span_w() - w.left_off(), w.xpos));
-        w.ypos = imax(-w.top_off(), imin(MAP_DIMENSION_Y - w.span_h() - w.top_off(), w.ypos));
+        w.xpos = std::max(-w.left_off(), std::min(MAP_DIMENSION_X - w.span_w() - w.left_off(), w.xpos));
+        w.ypos = std::max(-w.top_off(), std::min(MAP_DIMENSION_Y - w.span_h() - w.top_off(), w.ypos));
     }
 }
 
@@ -1514,8 +1514,8 @@ void webs_screen()
     property_screen(T("Spider webs", "Spinnennetze"), []() {
         std::vector<Prop> v;
         auto fix = []() {
-            g_web_w = imax(1, imin(8, g_web_w));
-            g_web_h = imax(1, imin(8, g_web_h));
+            g_web_w = std::clamp(g_web_w, 1, 8);
+            g_web_h = std::clamp(g_web_h, 1, 8);
         };
         v.push_back(header(T("New webs (web tool, click on the map)", "Neue Netze (Netz-Werkzeug, Klick in die Karte)")));
         v.push_back(pint(T("Width (fields)", "Breite (Felder)"), &g_web_w, fix));
@@ -1527,8 +1527,8 @@ void webs_screen()
                               "+ Neues Zufallsnetz (wird beim Laden im Spiel platziert)"),
                             []() {
                                 map_web_struct w;
-                                w.random = 1, w.width = 1, w.width_max = imax(1, g_web_w);
-                                w.height = 1, w.height_max = imax(1, g_web_h);
+                                w.random = 1, w.width = 1, w.width_max = std::max(1, g_web_w);
+                                w.height = 1, w.height_max = std::max(1, g_web_h);
                                 w.style  = g_web_style;
                                 clamp_web(w);
                                 map_web.push_back(w);
@@ -1567,8 +1567,8 @@ void webs_screen()
 void anchor_under(int mx, int my, int x, int y, int& ax, int& ay)
 {
     int fx = mx - (x - g_vx) * 32, fy = my - (y - g_vy) * 32;
-    ax     = imax(-1, imin(1, (fx * 3) / 32 - 1));
-    ay     = imax(-1, imin(1, (fy * 3) / 32 - 1));
+    ax     = std::clamp((fx * 3) / 32 - 1, -1, 1);
+    ay     = std::clamp((fy * 3) / 32 - 1, -1, 1);
 }
 
 // web tool: a click on a web edits it, elsewhere a new web gets its middle on the clicked point of the field
@@ -1969,8 +1969,8 @@ void draw_editor(int hx, int hy, int pal_hover)
 
 void clamp_view()
 {
-    g_vx = imax(-3, imin(MAP_DIMENSION_X - VIEW + 3, g_vx));
-    g_vy = imax(-3, imin(MAP_DIMENSION_Y - VIEW + 3, g_vy));
+    g_vx = std::max(-3, std::min(MAP_DIMENSION_X - VIEW + 3, g_vx));
+    g_vy = std::max(-3, std::min(MAP_DIMENSION_Y - VIEW + 3, g_vy));
 }
 
 // nearest free field (not solid, no monster) for the test start
@@ -2117,7 +2117,7 @@ bool level_editor(bool resume)
             if (kind < 0)
                 return;
             int rows      = ((int)ids.size() + PAL_COLS - 1) / PAL_COLS;
-            g_scroll[kind] = imax(0, imin(imax(0, rows - PAL_ROWS), g_scroll[kind] + d));
+            g_scroll[kind] = std::max(0, std::min(std::max(0, rows - PAL_ROWS), g_scroll[kind] + d));
         };
 
         int wheel = p.mouseWheel();

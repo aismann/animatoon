@@ -3,13 +3,30 @@
 #include "pb/Platform.h"
 
 #include <cctype>
+#include <charconv>
+#include <cstdint>
 #include <cstdlib>
+#include <string_view>
 
 namespace pb
 {
 
 namespace
 {
+
+// UTF-8 encode one code point (1..4 bytes)
+void appendUtf8(std::string& out, uint32_t cp)
+{
+    auto put = [&](uint32_t b) { out += static_cast<char>(b); };
+    if (cp < 0x80)
+        put(cp);
+    else if (cp < 0x800)
+        put(0xC0 | cp >> 6), put(0x80 | (cp & 0x3F));
+    else if (cp < 0x10000)
+        put(0xE0 | cp >> 12), put(0x80 | (cp >> 6 & 0x3F)), put(0x80 | (cp & 0x3F));
+    else
+        put(0xF0 | cp >> 18), put(0x80 | (cp >> 12 & 0x3F)), put(0x80 | (cp >> 6 & 0x3F)), put(0x80 | (cp & 0x3F));
+}
 struct Parser
 {
     const std::string& s;
@@ -56,22 +73,11 @@ struct Parser
                 out += '\'';
             else if (!ent.empty() && ent[0] == '#')
             {
-                long cp = ent.size() > 1 && (ent[1] == 'x' || ent[1] == 'X') ? std::strtol(ent.c_str() + 2, nullptr, 16)
-                                                                              : std::strtol(ent.c_str() + 1, nullptr, 10);
-                // UTF-8 encode
-                if (cp < 0x80)
-                    out += (char)cp;
-                else if (cp < 0x800)
-                {
-                    out += (char)(0xC0 | (cp >> 6));
-                    out += (char)(0x80 | (cp & 0x3F));
-                }
-                else
-                {
-                    out += (char)(0xE0 | (cp >> 12));
-                    out += (char)(0x80 | ((cp >> 6) & 0x3F));
-                    out += (char)(0x80 | (cp & 0x3F));
-                }
+                const bool hex          = ent.size() > 1 && (ent[1] == 'x' || ent[1] == 'X');
+                const std::string_view digits = std::string_view{ent}.substr(hex ? 2 : 1);
+                uint32_t cp                   = 0;
+                std::from_chars(digits.data(), digits.data() + digits.size(), cp, hex ? 16 : 10);
+                appendUtf8(out, cp);
             }
             else
             {
