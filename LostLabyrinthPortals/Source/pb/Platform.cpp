@@ -204,6 +204,18 @@ int Platform::loadSheet(const std::string& relPath)
     return static_cast<int>(_sheets.size()) - 1;
 }
 
+int Platform::loadSheetFile(const std::string& absPath, int w, int h)
+{
+    std::scoped_lock lk(_mtx);
+    if (auto it = std::ranges::find(_sheets, absPath, &Sheet::path); it != _sheets.end())
+    {
+        it->w = w, it->h = h, it->keyBlack = false;
+        return static_cast<int>(it - _sheets.begin());
+    }
+    _sheets.push_back(Sheet{.path = absPath, .w = w, .h = h, .keyBlack = false});
+    return static_cast<int>(_sheets.size()) - 1;
+}
+
 int Platform::sheetCount() const
 {
     std::scoped_lock lk(_mtx);
@@ -322,10 +334,11 @@ void Platform::shape(int id, float x, float y, float w, float h)
 }
 
 void Platform::creature(int id, int variant, CreaturePose pose, int facing, uint32_t poseStart, float x, float y, float w,
-                        float h, int alpha)
+                        float h, int alpha, bool live)
 {
     Cmd c;
     c.type      = Cmd::Creature;
+    c.opaque    = live;
     c.sheet     = id;
     c.variant   = static_cast<uint8_t>(std::clamp(variant, 0, 255));
     c.pose      = pose;

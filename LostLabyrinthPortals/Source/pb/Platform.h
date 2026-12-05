@@ -102,7 +102,7 @@ struct Cmd
     };
     using enum Type;  // Cmd::Blit etc. still work, but Type no longer converts to int by accident
     Type type     = Box;
-    bool opaque   = false;  // blit: ignore alpha channel of the image
+    bool opaque   = false;  // blit: ignore alpha channel of the image; creature: draw live (never baked)
     uint8_t alpha = 255;
     uint8_t font  = 0;
     int sheet     = -1;
@@ -125,6 +125,7 @@ enum CreatureId
     CREATURE_SCORPION,    // see ScorpionShape.h
     CREATURE_TIGER,       // see TigerShape.h
     CREATURE_ZOMBIE,      // see ZombieShape.h
+    CREATURE_CUSTOM,      // made in the monster editor: variant = slot in pb::mon::Library, see CustomMonsterShape.h
     CREATURE_COUNT
 };
 
@@ -156,9 +157,13 @@ constexpr float BODY_SHAPE_W = 379.f, BODY_SHAPE_H = 811.f;
 
 struct Sheet
 {
-    std::string path;  // relative to the resource root
+    std::string path;  // relative to the resource root (or absolute, see loadSheetFile)
     int w = 0, h = 0;
+    bool keyBlack = true;  // pure black = transparent (PureBasic colour key); off for editor images
 };
+
+// decodes PNG / JPG bytes into RGBA (set by MainScene with ax::Image; the game thread uses it in the monster editor)
+using ImageDecoder = std::function<bool(const std::string& bytes, int& w, int& h, std::vector<uint8_t>& rgba)>;
 
 // ---------------------------------------------------------------- list menu (ax::ui::ListView overlay)
 // The game thread describes a scrollable menu list, the Axmol thread shows it as ui::ListView (touch drag,
@@ -228,6 +233,14 @@ public:
 
     // ---- sheets (images)
     int loadSheet(const std::string& relPath);  // dedups, reads image size from header
+    // an image file on disk (absolute path) with a known size, shown as it is (no black colour key)
+    int loadSheetFile(const std::string& absPath, int w, int h);
+    // ---- image decoding (PNG / JPG -> RGBA), see ImageDecoder
+    void setImageDecoder(ImageDecoder d) { _imageDecoder = std::move(d); }
+    bool decodeImage(const std::string& bytes, int& w, int& h, std::vector<uint8_t>& rgba) const
+    {
+        return _imageDecoder && _imageDecoder(bytes, w, h, rgba);
+    }
     const Sheet& sheet(int id) const { return _sheets[id]; }
     int sheetCount() const;
 
@@ -249,8 +262,9 @@ public:
     void line(float x1, float y1, float x2, float y2, uint32_t color);
     void shape(int id, float x, float y, float w, float h);  // vector graphic (ShapeId) into the rect x,y,w,h
     // animated DrawNode monster (CreatureId) into the tile rect x,y,w,h, see Cmd::Creature
+    // live = always drawn as DrawNode, never baked (monster editor preview, changes all the time)
     void creature(int id, int variant, CreaturePose pose, int facing, uint32_t poseStart, float x, float y, float w, float h,
-                  int alpha = 255);
+                  int alpha = 255, bool live = false);
     // spider web over tilesW x tilesH map tiles into the rect x,y,w,h (style: webshape::Style, -1 = from the seed),
     // see Cmd::Web
     // the web is spun from the centre of the rect
@@ -348,6 +362,7 @@ private:
     std::function<void(int)> _drawModeSaveHook;  // game thread only
 
     std::vector<Sheet> _sheets;
+    ImageDecoder _imageDecoder;  // set once before the game thread starts
 
     // double buffer
     std::vector<Cmd> _back, _front;

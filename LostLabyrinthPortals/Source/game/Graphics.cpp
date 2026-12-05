@@ -1188,6 +1188,7 @@ static std::string main_menu_once(int& remembered_entry)
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_NEW_GAME]);
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_SETTINGS]);
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_EDITOR]);
+    add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_MONSTER_EDITOR]);
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_HELP]);
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_CREDITS]);
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_EXIT]);
@@ -1201,7 +1202,7 @@ static std::string main_menu_once(int& remembered_entry)
     menu.entry_highlight_color2 = rgb(125, 75, 0);
     menu_auto_set(menu);
     menu.x = 320 - menu.width / 2;
-    menu.y = 194 - (menu.number_of_entries > 6 ? 18 : 0);  // seven entries: start a bit higher
+    menu.y = 194 - std::max(0, menu.number_of_entries - 6) * 18;  // more than six entries: start higher
     if (remembered_entry >= 0 && remembered_entry < menu.number_of_entries)
         menu.selected_entry = remembered_entry;
 
@@ -1283,6 +1284,8 @@ std::string main_menu()
             if (level_editor(false))
                 return EDITOR_TEST_CHOICE;
         }
+        else if (chosen == message_list[MESSAGE_MENU_SPLASH_MONSTER_EDITOR])
+            monster_editor();
         else if (chosen == message_list[MESSAGE_MENU_SPLASH_HELP])
             text_screen(MESSAGE_HELP_TITLE, MESSAGE_HELP_TEXT);
         else if (chosen == message_list[MESSAGE_MENU_SPLASH_CREDITS])

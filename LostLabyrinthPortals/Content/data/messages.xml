@@ -300,4 +300,8 @@
     <text language="English">Drawing mode (F2)</text>
 	<text language="Deutsch">Zeichenmodus (F2)</text>
   </message>
+  <message id="76">
+    <text language="English">Monster Editor</text>
+	<text language="Deutsch">Monster-Editor</text>
+  </message>
 </Lost_Labyrinth_Messages>

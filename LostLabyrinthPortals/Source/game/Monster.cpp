@@ -2,6 +2,10 @@
 #include "game/Game.h"
 
 #include <cstdlib>
+#include <filesystem>
+#include <memory>
+
+#include "pb/MonsterModel.h"
 
 namespace ll
 {
@@ -48,6 +52,13 @@ void load_monster_db()
             else if (k == "resistance") nm.resistance_class = v;
             else if (k == "immune") nm.immune_class = v;
             else if (k == "vulnerable") nm.vulnerable_class = v;
+            else if (k == "behavior") nm.behavior = (int)pb::mon::behaviorFromName(v);
+            else if (k == "aggro") nm.aggro = (int)val(v);
+            else if (k == "flee_hp") nm.flee_hp = (int)val(v);
+            else if (k == "wander") nm.wander = (int)val(v);
+            else if (k == "guard_radius") nm.guard_radius = (int)val(v);
+            else if (k == "pack_min") nm.pack_min = (int)val(v);
+            else if (k == "random") nm.no_random = v == "no";
         }
         if (id < 1 || id >= MAX_NUMBER_OF_MONSTER_TYPES || nm.name.empty())
             error_message("load_monster_db(): invalid monster entry id={}", id);
@@ -88,6 +99,7 @@ void load_monster_db()
             }
         }
     }
+    load_custom_monsters();
     // resolve attribute names
     for (auto& m : monster_type_db)
         for (auto& af : m.affliction)
@@ -120,6 +132,8 @@ int add_monster(map_struct&, const monster_struct& nm)
         m.alerted = nm.alerted;
         m.y_offset = nm.y_offset;
         m.effect = nm.effect.empty() ? "" : nm.effect;
+        m.home_x = nm.xpos;
+        m.home_y = nm.ypos;
         monster.push_back(m);
         return 1;
     }
@@ -137,6 +151,8 @@ int creature_kind(int monster_type)
     if (monster_type <= 0 || monster_type >= MAX_NUMBER_OF_MONSTER_TYPES)
         return -1;
     const auto& mt = monster_type_db[monster_type];
+    if (mt.custom_slot >= 0)
+        return pb::CREATURE_CUSTOM;
     const std::string cls = pb::lcase(mt.class_), name = pb::lcase(mt.name);
     if (cls.find("antlion") != std::string::npos)
         return pb::CREATURE_ANTLION;
@@ -159,6 +175,8 @@ int creature_variant(int monster_type)
     const int kind = creature_kind(monster_type);
     if (kind < 0)
         return -1;
+    if (kind == pb::CREATURE_CUSTOM)  // slot of the model in pb::mon::Library
+        return monster_type_db[monster_type].custom_slot;
     if (kind == pb::CREATURE_ZOMBIE)  // "pale" in the class: zombieshape::VARIANT_PALE
         return pb::lcase(monster_type_db[monster_type].class_).find("pale") != std::string::npos ? 1 : 0;
     if (kind == pb::CREATURE_TIGER)  // "white" in the class: tigershape::VARIANT_WHITE
@@ -318,6 +336,14 @@ void monster_attacks_character(int x, int y)
         }
     if (!att)
         return;
+    if (att->fled)  // ran away this turn (coward / pack waiting): no attack
+    {
+        att->y_offset = 0;
+        return;
+    }
+    if (att->type > 0 && att->type < MAX_NUMBER_OF_MONSTER_TYPES &&
+        monster_type_db[att->type].behavior == (int)pb::mon::Behavior::HitAndRun)
+        att->retreat = 1;  // steps back on its next move and comes again
     att->facing = facing_towards(current_character.xpos - x, current_character.ypos - y, att->facing);
     set_monster_pose(*att, pb::CREATURE_FIGHT);  // rear up and bite
     int hit = 0, damage = 0;
@@ -369,7 +395,7 @@ int random_monster_type(int max_level)
 {
     std::vector<int> list;
     for (int i = 1; i < MAX_NUMBER_OF_MONSTER_TYPES; ++i)
-        if (!monster_type_db[i].name.empty() && monster_type_db[i].level <= max_level)
+        if (!monster_type_db[i].name.empty() && monster_type_db[i].level <= max_level && !monster_type_db[i].no_random)
             list.push_back(i);
     if (list.empty())
         return 0;
@@ -442,6 +468,183 @@ static int sgn(int v)
     return v < 0 ? -1 : 1;
 }
 
+// ================================================================ behaviour AI (monster editor, monster.xml)
+namespace
+{
+using pb::mon::Behavior;
+
+int dist_to_character(const monster_struct& mo)
+{
+    return std::abs(current_character.xpos - mo.xpos) + std::abs(current_character.ypos - mo.ypos);
+}
+
+bool free_for(const monster_struct& mo, int dx, int dy)
+{
+    const int x = mo.xpos + dx, y = mo.ypos + dy;
+    if (x == current_character.xpos && y == current_character.ypos)
+        return false;
+    return field_is_blocked_for_monster(current_map, x, y, mo.type) == 0;
+}
+
+// one step towards the character (the old monsters' rule: along the longer axis)
+void step_towards(const monster_struct& mo, int tx, int ty, int& dx, int& dy)
+{
+    dx = dy = 0;
+    if (tx == mo.xpos && ty == mo.ypos)
+        return;
+    if (std::abs(ty - mo.ypos) > std::abs(tx - mo.xpos))
+        dy = sgn(ty - mo.ypos);
+    else
+        dx = sgn(tx - mo.xpos);
+}
+
+// one step away from the character (the axis it is farther along first, then the other one, then sideways
+// without coming closer); false if cornered
+bool step_away(const monster_struct& mo, int& dx, int& dy)
+{
+    const int ax = mo.xpos - current_character.xpos, ay = mo.ypos - current_character.ypos;
+    const int sx = ax == 0 ? (rnd(1) ? 1 : -1) : sgn(ax), sy = ay == 0 ? (rnd(1) ? 1 : -1) : sgn(ay);
+    const bool xFirst  = std::abs(ax) >= std::abs(ay);
+    const int cand[4][2] = {{xFirst ? sx : 0, xFirst ? 0 : sy},  // straight away
+                            {xFirst ? 0 : sx, xFirst ? sy : 0},  // away on the other axis
+                            {xFirst ? 0 : 1, xFirst ? 1 : 0},    // sideways
+                            {xFirst ? 0 : -1, xFirst ? -1 : 0}};
+    const int before = std::abs(ax) + std::abs(ay);
+    for (const auto& c : cand)
+    {
+        const int after = std::abs(ax + c[0]) + std::abs(ay + c[1]);
+        if (after >= before && free_for(mo, c[0], c[1]))
+        {
+            dx = c[0], dy = c[1];
+            return true;
+        }
+    }
+    return false;
+}
+
+void random_step(const monster_struct& mo, int& dx, int& dy)
+{
+    static const int dirs[4][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
+    const int start = rnd(3);
+    dx = dy = 0;
+    for (int k = 0; k < 4; ++k)
+    {
+        const int* d = dirs[(start + k) & 3];
+        if (free_for(mo, d[0], d[1]))
+        {
+            dx = d[0], dy = d[1];
+            return;
+        }
+    }
+}
+
+int pack_near_character(int type)
+{
+    int n = 0;
+    for (auto& o : monster)
+        if (o.type == type && std::abs(o.xpos - current_character.xpos) <= 4 &&
+            std::abs(o.ypos - current_character.ypos) <= 4)
+            ++n;
+    return n;
+}
+
+// decides this monster's step. Returns false if it does not move (dx = dy = 0); `away` = the step leads away
+// from the character (no random detour if blocked)
+bool ai_step(monster_struct& mo, int& dx, int& dy, bool& away)
+{
+    dx = dy = 0;
+    away = false;
+    const auto& mt   = monster_type_db[mo.type];
+    const auto b     = (Behavior)std::clamp(mt.behavior, 0, (int)Behavior::COUNT - 1);
+    const int dist   = dist_to_character(mo);
+    const int cx = current_character.xpos, cy = current_character.ypos;
+    if (mo.home_x < 0)
+        mo.home_x = mo.xpos, mo.home_y = mo.ypos;
+    // sees the character coming
+    if (mo.alerted != 1 && mt.aggro > 0 && std::abs(cx - mo.xpos) <= mt.aggro && std::abs(cy - mo.ypos) <= mt.aggro)
+    {
+        mo.alerted = 1;
+        if (b == Behavior::Pack)  // calls the others of its kind
+            for (auto& o : monster)
+                if (o.type == mo.type && std::abs(o.xpos - mo.xpos) <= 6 && std::abs(o.ypos - mo.ypos) <= 6)
+                    o.alerted = 1;
+    }
+    if (mo.alerted != 1)
+    {
+        if (b == Behavior::Wander && rnd(99) < mt.wander)
+            random_step(mo, dx, dy);
+        else if (b == Behavior::Guard && (mo.xpos != mo.home_x || mo.ypos != mo.home_y))
+            step_towards(mo, mo.home_x, mo.home_y, dx, dy);
+        return dx || dy;
+    }
+    switch (b)
+    {
+    case Behavior::Coward:
+        if (mo.hitpoints * 100 < mt.flee_hp * std::max(1, mt.hitpoints))
+        {
+            away    = true;
+            mo.fled = step_away(mo, dx, dy) ? 1 : 0;  // cornered: fights back
+            return dx || dy;
+        }
+        break;
+    case Behavior::HitAndRun:
+        if (mo.retreat)
+        {
+            mo.retreat = 0;
+            away       = true;
+            mo.fled    = step_away(mo, dx, dy) ? 1 : 0;
+            return dx || dy;
+        }
+        break;
+    case Behavior::KeepDistance:
+    {
+        const int want = std::max(2, mt.guard_radius);
+        if (dist <= 1)
+            return false;  // close enough: fights
+        if (dist < want)
+        {
+            away = true;
+            step_away(mo, dx, dy);
+            return dx || dy;
+        }
+        if (dist == want)
+            return false;
+        break;
+    }
+    case Behavior::Guard:
+    {
+        // never leaves its area; gives up when the character is far beyond it
+        const int r = std::max(1, mt.guard_radius);
+        if (std::abs(cx - mo.home_x) > r + 3 || std::abs(cy - mo.home_y) > r + 3)
+        {
+            mo.alerted = 0;
+            step_towards(mo, mo.home_x, mo.home_y, dx, dy);
+            return dx || dy;
+        }
+        step_towards(mo, cx, cy, dx, dy);
+        if (std::abs(mo.xpos + dx - mo.home_x) > r || std::abs(mo.ypos + dy - mo.home_y) > r)
+            dx = dy = 0;
+        return dx || dy;
+    }
+    case Behavior::Pack:
+        if (pack_near_character(mo.type) < std::max(1, mt.pack_min) && dist <= 3)
+        {
+            // waits at a distance until the pack is together
+            away    = true;
+            mo.fled = step_away(mo, dx, dy) ? 1 : 0;
+            return dx || dy;
+        }
+        break;
+    default:
+        break;
+    }
+    step_towards(mo, cx, cy, dx, dy);
+    if (mo.xpos + dx == cx && mo.ypos + dy == cy)
+        dx = dy = 0;  // next to the character: attacks instead
+    return dx || dy;
+}
+}  // namespace
+
 void move_all_monster()
 {
     int char_x = current_character.xpos, char_y = current_character.ypos;
@@ -451,33 +654,50 @@ void move_all_monster()
         int speed = monster_type_db[monster_type].speed;
         if (compare_string_lists(mo.effect, "slowed"))
             speed = 1;
+        const auto behavior = (Behavior)monster_type_db[monster_type].behavior;
+        if (behavior == Behavior::Ambush && mo.alerted == 1)
+            ++speed;  // jumps out of its hiding place
+        mo.fled = 0;
         while (speed > 0)
         {
             int dx = 0, dy = 0;
-            if (mo.alerted == 1)
+            bool away = false;
+            if (behavior == Behavior::Chase && monster_type_db[monster_type].aggro <= 0)
             {
-                if (char_x != mo.xpos || char_y != mo.ypos)
+                // the old monsters, unchanged
+                if (mo.alerted == 1)
                 {
-                    if (std::abs(char_y - mo.ypos) > std::abs(char_x - mo.xpos))
-                        dy = sgn(current_character.ypos - mo.ypos);
-                    else
-                        dx = sgn(current_character.xpos - mo.xpos);
-                    if (mo.xpos + dx == char_x && mo.ypos + dy == char_y)
+                    if (char_x != mo.xpos || char_y != mo.ypos)
                     {
-                        speed = 0;
-                        dx = dy = 0;
+                        if (std::abs(char_y - mo.ypos) > std::abs(char_x - mo.xpos))
+                            dy = sgn(current_character.ypos - mo.ypos);
+                        else
+                            dx = sgn(current_character.xpos - mo.xpos);
+                        if (mo.xpos + dx == char_x && mo.ypos + dy == char_y)
+                        {
+                            speed = 0;
+                            dx = dy = 0;
+                        }
                     }
                 }
+                else
+                    speed = 0;
             }
-            else
+            else if (!ai_step(mo, dx, dy, away))
                 speed = 0;
             if (dx != 0 || dy != 0)
             {
                 bool random_move = false;
-                if (field_is_blocked_for_monster(current_map, mo.xpos + dx, mo.ypos + dy, monster_type) == 1)
-                    random_move = true;
+                if (field_is_blocked_for_monster(current_map, mo.xpos + dx, mo.ypos + dy, monster_type) == 1 ||
+                    (mo.xpos + dx == char_x && mo.ypos + dy == char_y))
+                    random_move = !away;
                 if (compare_string_lists(mo.effect, "confused"))
                     random_move = true;
+                if (away && field_is_blocked_for_monster(current_map, mo.xpos + dx, mo.ypos + dy, monster_type) == 1)
+                {
+                    dx = dy = 0;
+                    speed = 0;
+                }
                 if (random_move)
                 {
                     int direction = rnd(3), count = 0;
@@ -549,6 +769,115 @@ void move_all_monster()
             }
             --speed;
         }
+    }
+}
+
+// ================================================================ monster editor models
+namespace
+{
+std::string custom_name(const pb::mon::Model& m)
+{
+    const bool de = preferences.language == "Deutsch";
+    if (de && !m.game.nameDe.empty())
+        return m.game.nameDe;
+    if (!m.game.nameEn.empty())
+        return m.game.nameEn;
+    return m.game.nameDe.empty() ? m.name : m.game.nameDe;
+}
+}  // namespace
+
+int custom_monster_type(const std::string& model_name)
+{
+    const int slot = pb::mon::Library::get().find(model_name);
+    if (slot < 0)
+        return 0;
+    for (int i = 1; i < MAX_NUMBER_OF_MONSTER_TYPES; ++i)
+        if (monster_type_db[i].custom_slot == slot)
+            return i;
+    return 0;
+}
+
+int register_custom_monster(const pb::mon::Model& model)
+{
+    if (model.name.empty() || model.polys.empty())
+        return 0;
+    auto& lib      = pb::mon::Library::get();
+    const int slot = lib.slotFor(model.name);
+    if (slot == pb::mon::Library::kEditorSlot)
+        return 0;  // library full
+    lib.publish(slot, std::make_shared<const pb::mon::Model>(model));
+    int id = custom_monster_type(model.name);
+    auto usable = [&](int i) {
+        return i > 0 && i < MAX_NUMBER_OF_MONSTER_TYPES &&
+               (monster_type_db[i].name.empty() || monster_type_db[i].custom_slot == slot);
+    };
+    if (!id || (model.game.id > 0 && model.game.id != id && usable(model.game.id)))
+        id = usable(model.game.id) ? model.game.id : 0;
+    for (int i = 200; !id && i < MAX_NUMBER_OF_MONSTER_TYPES; ++i)
+        if (usable(i))
+            id = i;
+    for (int i = 1; !id && i < 200; ++i)
+        if (usable(i))
+            id = i;
+    if (!id)
+        return 0;
+    // the old entry of this model (other id) is freed
+    for (int i = 1; i < MAX_NUMBER_OF_MONSTER_TYPES; ++i)
+        if (i != id && monster_type_db[i].custom_slot == slot)
+            reset_monster_type(monster_type_db[i]);
+    monster_type_db_struct nm;
+    nm.name         = custom_name(model);
+    nm.class_       = "custom:" + model.name;
+    nm.tile         = model.game.tile;
+    nm.attack       = model.game.attack;
+    nm.defense      = model.game.defense;
+    nm.strength     = model.game.strength;
+    nm.hitpoints    = std::max(1, model.game.hitpoints);
+    nm.armor        = model.game.armor;
+    nm.level        = model.game.level;
+    nm.speed        = model.game.speed;
+    nm.flying       = model.game.flying ? 1 : 0;
+    nm.regeneration = model.game.regeneration;
+    nm.custom_slot  = slot;
+    nm.behavior     = (int)model.behavior.type;
+    nm.aggro        = model.behavior.aggro;
+    nm.flee_hp      = model.behavior.fleeHp;
+    nm.wander       = model.behavior.wander;
+    nm.guard_radius = model.behavior.radius;
+    nm.pack_min     = model.behavior.packMin;
+    nm.no_random    = model.game.randomSpawn ? 0 : 1;
+    monster_type_db[id] = nm;
+    return id;
+}
+
+void load_custom_monsters()
+{
+    // models the editor saved where the bundled files are read-only (Android): <writable>/editor/monsters
+    {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        for (auto& e : fs::directory_iterator(P().writeRoot() + "/editor/monsters/", ec))
+            if (e.is_regular_file() && e.path().extension() == ".xml")
+                if (auto data = pb::readFile(e.path().string()); data && !data->empty())
+                    P().setResource("monsters/" + e.path().filename().string(), *data);
+    }
+    std::vector<std::string> files;
+    for (auto& n : P().resourceNames())
+        if (n.starts_with("monsters/") && n.ends_with(".xml") && n.find('/', 9) == std::string::npos)
+            files.push_back(n);
+    std::ranges::sort(files);
+    for (auto& f : files)
+    {
+        auto data = pb::readFile("res:" + f);
+        if (!data)
+            continue;
+        pb::mon::Model m;
+        std::string err;
+        if (!pb::mon::fromXml(*data, m, &err))
+            continue;
+        if (m.name.empty())
+            m.name = f.substr(9, f.size() - 13);
+        register_custom_monster(m);
     }
 }
 

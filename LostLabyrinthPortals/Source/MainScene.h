@@ -28,7 +28,7 @@ private:
     };
 
     void measureFonts();
-    ax::Texture2D* loadSheetTexture(const std::string& relPath);
+    ax::Texture2D* loadSheetTexture(const std::string& relPath, bool keyBlackPixels = true);
     void present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor);
     ax::Sprite* nextSprite();
     ax::Label* nextLabel(int font);
@@ -68,6 +68,8 @@ private:
         pb::CreaturePose pose = pb::CREATURE_IDLE;
         uint32_t poseStart = 0;
         float alpha = 1.f;
+        bool mirror = false;           // side view monster walking left (monster editor models)
+        bool live   = false;           // never baked (monster editor preview)
     };
     std::vector<CreatureSlot> _creatures;
     size_t _creatureUsed = 0;

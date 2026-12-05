@@ -32,7 +32,7 @@ constexpr int MAX_NUMBER_OF_MONSTER_AFFLICTIONS = 5;
 constexpr int MAX_NUMBER_OF_ITEMS = 255;
 constexpr int MAX_NUMBER_OF_ITEM_ABILITY_BONI = 5;
 constexpr int MAX_NUMBER_OF_ITEM_UNEQUIP_CLASSES = 5;
-constexpr int MAX_NUMBER_OF_MESSAGES = 76;
+constexpr int MAX_NUMBER_OF_MESSAGES = 77;
 constexpr int SETTING_MAP_SCREEN_SCROLLING_STEP = 2;
 constexpr int INVENTORY_ROWS = 6;
 constexpr int INVENTORY_COLUMNS = 6;
@@ -123,7 +123,8 @@ enum Msg
     MESSAGE_POWER_MARK,           // id 72: power menu popup "Mark"
     MESSAGE_POWER_UNMARK,         // id 73: power menu popup "Unmark"
     MESSAGE_MENU_SPLASH_EDITOR,   // id 74: main menu "Map Editor"
-    MESSAGE_SETTINGS_DRAW_MODE    // id 75: settings "Drawing mode" (DrawNode / Sprite / SpritePolygon)
+    MESSAGE_SETTINGS_DRAW_MODE,   // id 75: settings "Drawing mode" (DrawNode / Sprite / SpritePolygon)
+    MESSAGE_MENU_SPLASH_MONSTER_EDITOR  // id 76: main menu "Monster Editor"
 };
 
 // sprite sheets (ids into pb::Platform sheets, filled by load_sprites())
@@ -528,6 +529,13 @@ struct monster_type_db_struct
     int speed = 0, flying = 0, regeneration = 0;
     std::string resistance_class, immune_class, vulnerable_class;
     std::array<monster_affliction_struct, MAX_NUMBER_OF_MONSTER_AFFLICTIONS> affliction;
+    // monster editor models (Content/monsters/*.xml): slot in pb::mon::Library (CREATURE_CUSTOM), -1 = none
+    int custom_slot = -1;
+    // behaviour AI (pb::mon::Behavior); set by the monster editor, monster.xml may use the same attributes
+    // (behavior="ambush" aggro="3" flee_hp="30" wander="30" guard_radius="3" pack_min="2" random="no")
+    int behavior = 0;
+    int aggro = 0, flee_hp = 30, wander = 30, guard_radius = 3, pack_min = 2;
+    int no_random = 0;  // never appears as random monster
 };
 
 struct monster_struct
@@ -544,6 +552,10 @@ struct monster_struct
     int facing = 2;
     pb::CreaturePose pose = pb::CREATURE_IDLE;
     uint32_t pose_start = 0;
+    // behaviour AI: start field (Guard), step back after an attack (HitAndRun), ran away this turn (no attack)
+    int home_x = -1, home_y = -1;
+    int retreat = 0;
+    int fled = 0;
 };
 
 // a killed DrawNode monster that still plays its death animation on the map

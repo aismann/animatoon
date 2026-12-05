@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "game/Types.h"
+#include "pb/MonsterModel.h"
 
 namespace ll
 {
@@ -264,6 +265,12 @@ int random_monster_type(int max_level = 99999);
 int place_random_monster(map_struct& m, int max_level = 99999);
 int spawn_random_monster(map_struct& m);
 void move_all_monster();
+// monster editor models: registers every monsters/*.xml of the resource store as monster type (called by
+// load_monster_db) / one model (editor after saving); returns the monster type id or 0
+void load_custom_monsters();
+int register_custom_monster(const pb::mon::Model& m);
+int custom_monster_type(const std::string& model_name);  // monster type of a model, 0 = none
+void monster_editor();  // MonsterEditor.cpp, main menu "Monster Editor"
 void monster_turn_ends();
 int alert_monster(int x, int y);
 int monster_is_alerted(int x, int y);
@@ -308,6 +315,11 @@ void editor_apply_overrides();  // maps saved by the editor where the bundled fi
 // runs the editor; resume = come back from a test game. Returns true if a test game should start.
 bool level_editor(bool resume);
 void start_editor_test_game();  // character + map for the test game (after level_editor() returned true)
+// dialogs of the level editor, also used by the monster editor
+bool editor_text_input(const std::string& title, std::string& value);
+int editor_ask(const std::string& question, bool with_cancel);  // 0 yes, 1 no, 2 cancel
+int editor_choose(const std::string& title, const std::vector<std::string>& entries);  // index or -1
+void editor_button(int x, int y, int w, int h, const std::string& label, bool active = false, bool enabled = true);
 
 // ---------------------------------------------------------------- game thread entry
 void game_main();  // runs the whole game (blocking); throws pb::QuitException on exit

@@ -2060,6 +2060,26 @@ bool prepare_test()
 }  // namespace
 
 // ================================================================ public
+bool editor_text_input(const std::string& title, std::string& value)
+{
+    return text_input(title, value);
+}
+int editor_ask(const std::string& question, bool with_cancel)
+{
+    return ask(question, with_cancel);
+}
+int editor_choose(const std::string& title, const std::vector<std::string>& entries)
+{
+    const bool dirty = g_dirty;  // a choice is no change of the map
+    const int r      = choose(title, entries);
+    g_dirty          = dirty;
+    return r;
+}
+void editor_button(int x, int y, int w, int h, const std::string& label, bool active, bool enabled)
+{
+    button(x, y, w, h, label, active, enabled);
+}
+
 void editor_apply_overrides()
 {
     namespace fs = std::filesystem;

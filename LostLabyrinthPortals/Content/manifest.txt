@@ -53,3 +53,9 @@ tilesets/tiles_standard.png
 tilesets/tiles_standard.xml
 tilesets/tiles_valley.png
 tilesets/tiles_valley.xml
+monster_images/beispiel_blob.png
+monster_images/beispiel_dog.png
+monster_images/beispiel_dragon.png
+monster_images/beispiel_spider.png
+monster_images/beispiel_worm.png
+monsters/beispiel_spinne.xml

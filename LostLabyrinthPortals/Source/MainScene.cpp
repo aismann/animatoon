@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <unordered_map>
 
 #include "BodyShape.h"
@@ -10,6 +11,8 @@
 #include "ScorpionShape.h"
 #include "TigerShape.h"
 #include "ZombieShape.h"
+#include "CustomMonsterShape.h"
+#include "pb/MonsterModel.h"
 #include "WebShape.h"
 #include "GameHost.h"
 #include "axmol/audio/AudioEngine.h"
@@ -112,10 +115,14 @@ struct CreatureTiming
 {
     float fight, dead, idle, run;
 };
-CreatureTiming creatureTiming(int kind)
+CreatureTiming creatureTiming(int kind, int variant)
 {
     switch (kind)
     {
+    case pb::CREATURE_CUSTOM:
+        if (auto m = pb::mon::Library::get().model(variant))
+            return {pb::mon::kFightLength, pb::mon::kDeadLength, m->poses[0].length, m->poses[1].length};
+        return {pb::mon::kFightLength, pb::mon::kDeadLength, 4.f, 0.5f};
     case pb::CREATURE_ANTLION:
         return {antlionshape::kPoseFight, antlionshape::kPoseDead, antlionshape::kLoopIdle, antlionshape::kLoopRun};
     case pb::CREATURE_ZOMBIE:
@@ -139,9 +146,9 @@ struct CreatureSeq
     bool loop             = true;
 };
 // rate < 1 thins the frames out (AutoPolygon mode bakes every frame separately)
-CreatureSeq creatureSeq(int kind, pb::CreaturePose pose, float rate)
+CreatureSeq creatureSeq(int kind, int variant, pb::CreaturePose pose, float rate)
 {
-    const CreatureTiming tm = creatureTiming(kind);
+    const CreatureTiming tm = creatureTiming(kind, variant);
     switch (pose)
     {
     case pb::CREATURE_RUN:
@@ -174,9 +181,9 @@ struct CreatureFrame
     int index = 0;
     bool gone = false;  // dead and faded out
 };
-CreatureFrame creatureFrame(int kind, pb::CreaturePose pose, float t, float rate)
+CreatureFrame creatureFrame(int kind, int variant, pb::CreaturePose pose, float t, float rate)
 {
-    const CreatureTiming tm = creatureTiming(kind);
+    const CreatureTiming tm = creatureTiming(kind, variant);
     t                       = std::max(t, 0.f);
     if (pose == pb::CREATURE_FIGHT && t >= tm.fight)
     {
@@ -184,7 +191,7 @@ CreatureFrame creatureFrame(int kind, pb::CreaturePose pose, float t, float rate
         t -= tm.fight;
     }
     CreatureFrame f;
-    f.seq = creatureSeq(kind, pose, rate);
+    f.seq = creatureSeq(kind, variant, pose, rate);
     if (f.seq.loop)
         f.index = std::clamp((int)(std::fmod(t, f.seq.frames * f.seq.step) / f.seq.step), 0, f.seq.frames - 1);
     else
@@ -195,10 +202,16 @@ CreatureFrame creatureFrame(int kind, pb::CreaturePose pose, float t, float rate
     return f;
 }
 
-void drawCreature(DrawNode* d, int kind, int variant, pb::CreaturePose pose, float t, float alpha)
+void drawCreature(DrawNode* d, int kind, int variant, pb::CreaturePose pose, float t, float alpha, bool mirror = false)
 {
     switch (kind)
     {
+    case pb::CREATURE_CUSTOM:
+        if (auto m = pb::mon::Library::get().model(variant))
+            custommonster::draw(d, *m, pose, t, alpha, mirror);
+        else
+            d->clear();
+        break;
     case pb::CREATURE_ANTLION:
         antlionshape::draw(d, variant, pose, t, alpha);
         break;
@@ -292,6 +305,46 @@ bool MainScene::init()
         return _textures[(size_t)sheet];
     });
     addChild(_listMenu, 10);
+
+    // PNG / JPG decoding for the monster editor (runs on the game thread; ax::Image only decodes on the CPU)
+    pb::Platform::get().setImageDecoder([](const std::string& bytes, int& w, int& h, std::vector<uint8_t>& rgba) {
+        auto* img = new Image();
+        bool ok   = !bytes.empty() && img->initWithImageData((const uint8_t*)bytes.data(), (ssize_t)bytes.size());
+        if (ok)
+        {
+            w                = img->getWidth();
+            h                = img->getHeight();
+            const auto fmt   = img->getPixelFormat();
+            const uint8_t* s = img->getData();
+            const size_t n   = (size_t)w * h;
+            rgba.assign(n * 4, 255);
+            if (fmt == rhi::PixelFormat::RGBA8 || fmt == rhi::PixelFormat::BGRA8)
+            {
+                std::memcpy(rgba.data(), s, n * 4);
+                if (fmt == rhi::PixelFormat::BGRA8)
+                    for (size_t i = 0; i < n; ++i)
+                        std::swap(rgba[i * 4], rgba[i * 4 + 2]);
+                if (img->hasPremultipliedAlpha())  // back to straight alpha
+                    for (size_t i = 0; i < n; ++i)
+                        if (const uint8_t a = rgba[i * 4 + 3]; a > 0 && a < 255)
+                            for (int c = 0; c < 3; ++c)
+                                rgba[i * 4 + c] = (uint8_t)std::min(255, rgba[i * 4 + c] * 255 / a);
+            }
+            else if (fmt == rhi::PixelFormat::RGB8)
+                for (size_t i = 0; i < n; ++i)
+                    rgba[i * 4] = s[i * 3], rgba[i * 4 + 1] = s[i * 3 + 1], rgba[i * 4 + 2] = s[i * 3 + 2];
+            else if (fmt == rhi::PixelFormat::R8)
+                for (size_t i = 0; i < n; ++i)
+                    rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = s[i];
+            else if (fmt == rhi::PixelFormat::RG8)
+                for (size_t i = 0; i < n; ++i)
+                    rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = s[i * 2], rgba[i * 4 + 3] = s[i * 2 + 1];
+            else
+                ok = false;  // compressed GPU formats etc.
+        }
+        img->release();
+        return ok;
+    });
 
     _white = _director->getTextureCache()->addImage("white.png");
     if (_white)
@@ -550,11 +603,11 @@ Label* MainScene::nextLabel(int font)
 
 // PureBasic treats pure black as transparent for DisplayTransparentSprite() on images without an alpha
 // channel (colour key). Bake that into an alpha channel so the same blit code works in Axmol.
-ax::Texture2D* MainScene::loadSheetTexture(const std::string& relPath)
+ax::Texture2D* MainScene::loadSheetTexture(const std::string& relPath, bool keyBlackPixels)
 {
     auto* cache = _director->getTextureCache();
     bool isPng  = relPath.size() > 4 && relPath.compare(relPath.size() - 4, 4, ".png") == 0;
-    if (!isPng)
+    if (!isPng || !keyBlackPixels)
         return cache->addImage(relPath);
     std::string full    = FileUtils::getInstance()->fullPathForFilename(relPath);
     auto* img           = new Image();
@@ -653,7 +706,7 @@ void MainScene::animateCreatures()
     {
         auto& c               = _creatures[i];
         const float t         = (now >= c.poseStart ? now - c.poseStart : 0u) / 1000.f;
-        const CreatureFrame f = creatureFrame(c.kind, c.pose, t, rate);
+        const CreatureFrame f = creatureFrame(c.kind, c.variant, c.pose, t, rate);
         if (f.gone)
         {
             c.node->setVisible(false);
@@ -663,16 +716,22 @@ void MainScene::animateCreatures()
         const float sx    = c.w / spidershape::kSize, sy = c.h / spidershape::kSize;
         const float scale = ShapeSpriteCache::quantizeScale(_bakeScale * std::max(sx, sy));
         std::optional<ShapeSpriteCache::Frame> baked;
-        if (useSprites)
+        if (useSprites && !c.live)
         {
             // one sequence = one pose of one look at one resolution; its frames are baked together into sheets
             const int kind = c.kind, variant = c.variant;
+            const bool mirror           = c.mirror;
             const pb::CreaturePose pose = f.seq.pose;
             const float step            = f.seq.step;
-            baked = _baked.get(ShapeSpriteCache::makeKey(1, kind, variant, (int)pose, (int)(scale * 4.f)),
-                               f.seq.frames, f.index, Vec2(spidershape::kSize, spidershape::kSize), kCreaturePad,
+            // editor monsters change while they are edited: their revision is part of the key
+            const uint64_t key =
+                kind == pb::CREATURE_CUSTOM
+                    ? ShapeSpriteCache::makeKey(4, variant, (int64_t)pb::mon::Library::get().revision(variant), mirror ? 1 : 0,
+                                                (int)pose, (int)(scale * 4.f))
+                    : ShapeSpriteCache::makeKey(1, kind, variant, (int)pose, (int)(scale * 4.f));
+            baked = _baked.get(key, f.seq.frames, f.index, Vec2(spidershape::kSize, spidershape::kSize), kCreaturePad,
                                scale, [=](DrawNode* d, int frame) {
-                                   drawCreature(d, kind, variant, pose, frame * step, 1.f);
+                                   drawCreature(d, kind, variant, pose, frame * step, 1.f, mirror);
                                });
         }
         if (baked)
@@ -688,7 +747,7 @@ void MainScene::animateCreatures()
         }
         else  // DrawNode mode, or not baked yet: draw live, as smooth as before
         {
-            drawCreature(c.node, c.kind, c.variant, c.pose, t, c.alpha);
+            drawCreature(c.node, c.kind, c.variant, c.pose, t, c.alpha, c.mirror);
             c.node->setVisible(true);
             c.sprite->setVisible(false);
         }
@@ -807,7 +866,7 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
                 break;
             if (!_textures[(size_t)c.sheet])
             {
-                auto* t = loadSheetTexture(plat.sheet(c.sheet).path);
+                auto* t = loadSheetTexture(plat.sheet(c.sheet).path, plat.sheet(c.sheet).keyBlack);
                 if (t)
                     t->setAliasTexParameters();
                 _textures[(size_t)c.sheet] = t;
@@ -896,9 +955,17 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             slot.alpha     = c.alpha / 255.f;
             slot.w         = c.w;
             slot.h         = c.h;
+            slot.mirror    = false;
+            slot.live      = c.opaque;
             // animateCreatures() shows either the baked frame (sprite) or the live DrawNode
-            const int z          = _z++;
-            const float rotation = 90.f * (c.facing & 3);  // drawn looking up, rotation is clockwise
+            const int z    = _z++;
+            float rotation = 90.f * (c.facing & 3);  // drawn looking up, rotation is clockwise
+            if (c.sheet == pb::CREATURE_CUSTOM)
+                if (auto m = pb::mon::Library::get().model(c.variant); m && m->view == pb::mon::View::Side)
+                {
+                    rotation    = 0.f;  // side view: looks right, walks left mirrored
+                    slot.mirror = (c.facing & 3) == 3;
+                }
             const Vec2 pos(c.x + c.w * 0.5f, kH - c.y - c.h * 0.5f);
             auto* n = slot.node;
             n->setLocalZOrder(z);
