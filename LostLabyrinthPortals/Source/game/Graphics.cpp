@@ -411,9 +411,8 @@ void draw_right_panel()
     wrap_text(434, 34, "Location: " + current_map.name, 640 - 434, 16, 0xffffff);
     p.setFont(pb::FONT_SMALL);
     for (int i = 1; i < MAX_NUMBER_OF_ABILITIES; ++i)
-        for (int j = 0; j < MAX_NUMBER_OF_ABILITY_DISPLAYS; ++j)
+        for (const auto& dsp : ability_db[i].display)
         {
-            const auto& dsp = ability_db[i].display[j];
             if (dsp.type != 1)
                 continue;
             int cur = attribute_current_val(i);

@@ -46,7 +46,7 @@ const RadialEntry kRadial[] = {
    /* {pb::K_SPACE, "Spc", "Space key"}, */          {pb::K_ESCAPE, "Esc", "Main menu"},
     {pb::K_RETURN, "OK", "OK / continue"},
 };
-constexpr int kRadialCount   = (int)(sizeof(kRadial) / sizeof(kRadial[0]));
+constexpr int kRadialCount   = static_cast<int>(std::size(kRadial));
 constexpr float kRadialCx    = 6 * 32 + 16;  // character tile centre (screen coords, y down)
 constexpr float kRadialCy    = 6 * 32 + 16;
 constexpr float kRadialRing  = 92.f;         // distance of the buttons from the character
@@ -158,10 +158,10 @@ static int radial_menu()
                 done = true;  // Return without a highlight closes too
             else
             {
-                for (int i = 0; i < kRadialCount; ++i)
-                    if (kRadial[i].key != pb::K_ESCAPE && kRadial[i].key != pb::K_RETURN && p.keyPushed(kRadial[i].key))
+                for (const auto& entry : kRadial)
+                    if (entry.key != pb::K_ESCAPE && entry.key != pb::K_RETURN && p.keyPushed(entry.key))
                     {
-                        result = kRadial[i].key;
+                        result = entry.key;
                         done   = true;
                         break;
                     }

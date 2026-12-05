@@ -277,10 +277,10 @@ int power_available(int id, int gain_attribute, int gain_bonus)
     if (power_db[id].name.empty())
         return 0;
     int rc = 1;
-    for (int i = 0; i < MAX_NUMBER_OF_POWER_REQUIREMENTS; ++i)
+    for (const auto& rq : power_db[id].power_requirement)
     {
-        int attribute = power_db[id].power_requirement[i].attribute;
-        int value = power_db[id].power_requirement[i].value;
+        int attribute = rq.attribute;
+        int value = rq.value;
         if (attribute > 0)
         {
             int cur = attribute_current_val(attribute, 1, 0, 0);

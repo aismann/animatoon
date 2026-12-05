@@ -219,7 +219,7 @@ struct tile_type_db_struct
     std::string detection_message;
     std::string detection_sound;
     std::string animation_enter;
-    modify_attribute_by_tile_struct modify_attribute[MAX_NUMBER_OF_ATTRIBUTES_MODIFIED_BY_TILE];
+    std::array<modify_attribute_by_tile_struct, MAX_NUMBER_OF_ATTRIBUTES_MODIFIED_BY_TILE> modify_attribute;
 };
 
 struct tileset_struct
@@ -480,12 +480,12 @@ struct ability_db_struct
     int buffer_for_attribute = 0;
     std::string buffer_for_attribute_name;
     std::string buffer_animation;
-    attribute_bonus_struct attribute_bonus[MAX_NUMBER_OF_ATTRIBUTE_BONI];
-    ability_cap_struct ability_cap[MAX_NUMBER_OF_ABILITY_CAPS];
-    ability_requirement_struct ability_requirement[MAX_NUMBER_OF_ABILITY_REQUIREMENTS];
-    ability_display_struct display[MAX_NUMBER_OF_ABILITY_DISPLAYS];
-    ability_attribute_adjustment_struct adjustment[MAX_NUMBER_OF_ABILITY_ADJUSTMENTS];
-    ability_starting_equipment_struct starting_equipment[MAX_NUMBER_OF_ABILITY_STARTING_EQUIPMENT];
+    std::array<attribute_bonus_struct, MAX_NUMBER_OF_ATTRIBUTE_BONI> attribute_bonus;
+    std::array<ability_cap_struct, MAX_NUMBER_OF_ABILITY_CAPS> ability_cap;
+    std::array<ability_requirement_struct, MAX_NUMBER_OF_ABILITY_REQUIREMENTS> ability_requirement;
+    std::array<ability_display_struct, MAX_NUMBER_OF_ABILITY_DISPLAYS> display;
+    std::array<ability_attribute_adjustment_struct, MAX_NUMBER_OF_ABILITY_ADJUSTMENTS> adjustment;
+    std::array<ability_starting_equipment_struct, MAX_NUMBER_OF_ABILITY_STARTING_EQUIPMENT> starting_equipment;
 };
 
 struct ability_struct
@@ -522,7 +522,7 @@ struct monster_type_db_struct
     int tile = 0, attack = 0, defense = 0, strength = 0, hitpoints = 0, armor = 0, level = 0;
     int speed = 0, flying = 0, regeneration = 0;
     std::string resistance_class, immune_class, vulnerable_class;
-    monster_affliction_struct affliction[MAX_NUMBER_OF_MONSTER_AFFLICTIONS];
+    std::array<monster_affliction_struct, MAX_NUMBER_OF_MONSTER_AFFLICTIONS> affliction;
 };
 
 struct monster_struct
@@ -602,7 +602,7 @@ struct power_db_struct
     std::string affects_only_monster_class;
     std::string monster_effect;
     std::string field_effect;
-    power_requirement_struct power_requirement[MAX_NUMBER_OF_POWER_REQUIREMENTS];
+    std::array<power_requirement_struct, MAX_NUMBER_OF_POWER_REQUIREMENTS> power_requirement;
 };
 
 struct char_power_struct
@@ -654,8 +654,8 @@ struct item_db_struct
     int identified_when_used = 0;
     int power_id = 0;
     std::string power_name;
-    item_bonus_struct ability_bonus[MAX_NUMBER_OF_ITEM_ABILITY_BONI];
-    std::string unequip_item_class[MAX_NUMBER_OF_ITEM_UNEQUIP_CLASSES];
+    std::array<item_bonus_struct, MAX_NUMBER_OF_ITEM_ABILITY_BONI> ability_bonus;
+    std::array<std::string, MAX_NUMBER_OF_ITEM_UNEQUIP_CLASSES> unequip_item_class;
 };
 
 struct item_in_inventory_struct

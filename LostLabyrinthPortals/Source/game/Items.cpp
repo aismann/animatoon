@@ -168,9 +168,8 @@ int number_of_equipped_items(const std::string& cls)
 static void unequip_item_class(int item_type)
 {
     for (auto& it : inventory)
-        for (int i = 0; i < MAX_NUMBER_OF_ITEM_UNEQUIP_CLASSES; ++i)
-            if (!item_db[item_type].unequip_item_class[i].empty() &&
-                item_db[item_type].unequip_item_class[i] == item_db[it.type].class_)
+        for (const auto& cls : item_db[item_type].unequip_item_class)
+            if (!cls.empty() && cls == item_db[it.type].class_)
                 it.equipped = 0;
 }
 
@@ -180,9 +179,8 @@ void update_equipment_boni()
         a.item_bonus = 0;
     for (auto& it : inventory)
         if (it.equipped == 1)
-            for (int i = 0; i < MAX_NUMBER_OF_ITEM_ABILITY_BONI; ++i)
+            for (const auto& ab : item_db[it.type].ability_bonus)
             {
-                const auto& ab = item_db[it.type].ability_bonus[i];
                 int bonus = ab.value;
                 if (ab.magic_bonus_multiplier > 0)
                     bonus += it.magic_bonus * ab.magic_bonus_multiplier;
@@ -296,9 +294,8 @@ static void inventory_screen(cursor_struct& cursor, menu_struct& item_menu, int 
         }
         if (known)
         {
-            for (int i = 0; i < MAX_NUMBER_OF_ITEM_ABILITY_BONI; ++i)
+            for (const auto& ab : db.ability_bonus)
             {
-                const auto& ab = db.ability_bonus[i];
                 int bonus = ab.value;
                 if (db.artefact == 1)
                     bonus += ab.magic_bonus_multiplier * it.magic_bonus;
@@ -663,10 +660,10 @@ void open_inventory()
                 if (!db.use_message.empty())
                     message(db.use_message, "", 0xffffff, db.tile, 1);
                 int value_display = 0;
-                for (int i = 0; i < MAX_NUMBER_OF_ITEM_ABILITY_BONI; ++i)
+                for (const auto& ab : db.ability_bonus)
                 {
-                    int attribute = db.ability_bonus[i].attribute, value = db.ability_bonus[i].value;
-                    int duration = db.ability_bonus[i].duration;
+                    int attribute = ab.attribute, value = ab.value;
+                    int duration = ab.duration;
                     if (attribute > 0 && value != 0)
                     {
                         if (duration == 0)
@@ -790,10 +787,9 @@ void character_gets_starting_equipment()
             character_gets_item(i, item_db[i].starting_equipment);
     for (int i = 1; i < MAX_NUMBER_OF_ABILITIES; ++i)
         if (current_character.ability[i].ability_value > 0)
-            for (int j = 0; j < MAX_NUMBER_OF_ABILITY_STARTING_EQUIPMENT; ++j)
-                if (ability_db[i].starting_equipment[j].item > 0)
-                    character_gets_item(ability_db[i].starting_equipment[j].item,
-                                        ability_db[i].starting_equipment[j].amount);
+            for (const auto& eq : ability_db[i].starting_equipment)
+                if (eq.item > 0)
+                    character_gets_item(eq.item, eq.amount);
 }
 
 // ================================================================ pickup
@@ -821,9 +817,8 @@ static void pickup_item_screen(cursor_struct& cursor, int xpos, int ypos)
             p.text(434, (float)y, message_list[MESSAGE_AMOUNT] + ": " + str(it.amount), rgb(255, 100, 0));
             y += 16;
         }
-        for (int i = 0; i < MAX_NUMBER_OF_ITEM_ABILITY_BONI; ++i)
+        for (const auto& ab : db.ability_bonus)
         {
-            const auto& ab = db.ability_bonus[i];
             int bonus = ab.value;
             if (db.artefact == 1)
                 bonus += ab.magic_bonus_multiplier * it.magic_bonus;

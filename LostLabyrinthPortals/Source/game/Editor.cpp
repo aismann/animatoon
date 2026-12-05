@@ -846,7 +846,7 @@ void reset_view()
     g_undo.clear();
     g_scroll[0] = 0;
     std::vector<int> t = tile_ids();
-    if (std::find(t.begin(), t.end(), g_sel[0]) == t.end())
+    if (std::ranges::find(t, g_sel[0]) == t.end())
         g_sel[0] = t.empty() ? 0 : t.front();
 }
 
@@ -1102,7 +1102,7 @@ void field_screen(int x, int y)
             v.push_back(pbool(T("Alerted", "Alarmiert"), &m->alerted));
             v.push_back(pstr(T("Effect", "Effekt"), &m->effect));
             v.push_back(paction(T("Remove monster", "Monster entfernen"), [x, y]() {
-                monster.remove_if([x, y](const monster_struct& mo) { return mo.xpos == x && mo.ypos == y; });
+                std::erase_if(monster, [x, y](const monster_struct& mo) { return mo.xpos == x && mo.ypos == y; });
             }));
         }
         else
@@ -1119,14 +1119,14 @@ void field_screen(int x, int y)
 
         v.push_back(header(T("Items", "Items")));
         int n = 0;
-        for (auto it = item_on_map.begin(); it != item_on_map.end(); ++it)
-            if (it->xpos == x && it->ypos == y)
+        for (auto& item : item_on_map)
+            if (item.xpos == x && item.ypos == y)
             {
                 ++n;
-                v.push_back(ptype(T("Item ", "Item ") + str(n), Prop::ITEM, &it->type));
-                item_on_map_struct* ptr = &*it;
+                v.push_back(ptype(T("Item ", "Item ") + str(n), Prop::ITEM, &item.type));
+                item_on_map_struct* ptr = &item;
                 v.push_back(paction(T("Remove item ", "Item entfernen ") + str(n), [ptr]() {
-                    item_on_map.remove_if([ptr](const item_on_map_struct& i) { return &i == ptr; });
+                    std::erase_if(item_on_map, [ptr](const item_on_map_struct& i) { return &i == ptr; });
                 }));
             }
         v.push_back(paction(T("Add item (selected in the palette)", "Item hinzufügen (aus der Palette)"), [x, y]() {
@@ -1143,7 +1143,7 @@ void field_screen(int x, int y)
         {
             dungeon_props(v, *d);
             v.push_back(paction(T("Remove dungeon", "Dungeon entfernen"), [x, y]() {
-                dungeon_on_map.remove_if([x, y](const dungeon_struct& dd) { return dd.xpos == x && dd.ypos == y; });
+                std::erase_if(dungeon_on_map, [x, y](const dungeon_struct& dd) { return dd.xpos == x && dd.ypos == y; });
             }));
         }
         else
@@ -1169,7 +1169,7 @@ void field_screen(int x, int y)
                 v.push_back(pbool(k + T("already triggered", "schon ausgelöst"), &t.triggered));
                 map_transformation_struct* ptr = &t;
                 v.push_back(paction(k + T("remove", "entfernen"), [ptr]() {
-                    map_transformation.remove_if([ptr](const map_transformation_struct& tt) { return &tt == ptr; });
+                    std::erase_if(map_transformation, [ptr](const map_transformation_struct& tt) { return &tt == ptr; });
                 }));
             }
         v.push_back(paction(T("Add transformation", "Verwandlung hinzufügen"), [x, y]() {
@@ -1300,7 +1300,7 @@ void events_screen()
                                 }));
             map_transformation_struct* ptr = &t;
             v.push_back(paction(T("   delete transformation", "   Verwandlung löschen"), [ptr]() {
-                map_transformation.remove_if([ptr](const map_transformation_struct& tt) { return &tt == ptr; });
+                std::erase_if(map_transformation, [ptr](const map_transformation_struct& tt) { return &tt == ptr; });
             }));
         }
         if (n == 0)
@@ -1501,7 +1501,7 @@ void web_screen(map_web_struct* w)
             v.push_back(paction(T("Place at random in the game instead", "Stattdessen im Spiel zufällig platzieren"),
                                 [w]() { w->random = 1; }));
         v.push_back(paction(T("Delete web", "Netz löschen"), [w]() {
-            map_web.remove_if([w](const map_web_struct& o) { return &o == w; });
+            std::erase_if(map_web, [w](const map_web_struct& o) { return &o == w; });
         }, true));
         return v;
     });
@@ -1639,27 +1639,27 @@ void apply_tool(int x, int y, bool first)
         mapfield_struct& f = field(x, y);
         if (monster_at(x, y))
         {
-            monster.remove_if([x, y](const monster_struct& m) { return m.xpos == x && m.ypos == y; });
+            std::erase_if(monster, [x, y](const monster_struct& m) { return m.xpos == x && m.ypos == y; });
             status(T("Monster removed", "Monster entfernt"));
         }
         else if (items_at(x, y))
         {
-            item_on_map.remove_if([x, y](const item_on_map_struct& i) { return i.xpos == x && i.ypos == y; });
+            std::erase_if(item_on_map, [x, y](const item_on_map_struct& i) { return i.xpos == x && i.ypos == y; });
             status(T("Items removed", "Items entfernt"));
         }
         else if (dungeon_at(x, y))
         {
-            dungeon_on_map.remove_if([x, y](const dungeon_struct& d) { return d.xpos == x && d.ypos == y; });
+            std::erase_if(dungeon_on_map, [x, y](const dungeon_struct& d) { return d.xpos == x && d.ypos == y; });
             status(T("Dungeon entrance removed", "Dungeon-Eingang entfernt"));
         }
         else if (transformations_at(x, y))
         {
-            map_transformation.remove_if([x, y](const map_transformation_struct& t) { return t.x == x && t.y == y; });
+            std::erase_if(map_transformation, [x, y](const map_transformation_struct& t) { return t.x == x && t.y == y; });
             status(T("Transformations removed", "Verwandlungen entfernt"));
         }
         else if (map_web_struct* w = web_at_(x, y))
         {
-            map_web.remove_if([w](const map_web_struct& o) { return &o == w; });
+            std::erase_if(map_web, [w](const map_web_struct& o) { return &o == w; });
             status(T("Spider web removed", "Spinnennetz entfernt"));
         }
         else if (!f.portal_mapfile.empty() || !f.message_line1.empty() || !f.message_line2.empty() || !f.event.empty() ||

@@ -321,9 +321,8 @@ void monster_attacks_character(int x, int y)
         damage = character_damage_buffer(damage);
         damage = std::max(0, damage - random_armor_protection());
         character_takes_damage(damage, message_list[MESSAGE_YOU_WERE_KILLED_BY] + " " + mt.name);
-        for (int i = 0; i < MAX_NUMBER_OF_MONSTER_AFFLICTIONS; ++i)
+        for (const auto& af : mt.affliction)
         {
-            const auto& af = mt.affliction[i];
             if (af.chance > 0 && af.attribute > 0 && damage > 0 && rnd(99) < af.chance)
             {
                 int value = af.value;
@@ -435,9 +434,8 @@ static int sgn(int v)
 void move_all_monster()
 {
     int char_x = current_character.xpos, char_y = current_character.ypos;
-    for (auto it = monster.begin(); it != monster.end(); ++it)
+    for (monster_struct& mo : monster)
     {
-        monster_struct& mo = *it;
         int monster_type = mo.type;
         int speed = monster_type_db[monster_type].speed;
         if (compare_string_lists(mo.effect, "slowed"))

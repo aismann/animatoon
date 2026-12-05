@@ -266,7 +266,7 @@ std::vector<std::string> available_languages()
             for (auto& t : m->children)
             {
                 std::string l = t->attrOr("language");
-                if (!l.empty() && std::find(langs.begin(), langs.end(), l) == langs.end())
+                if (!l.empty() && std::ranges::find(langs, l) == langs.end())
                     langs.push_back(l);
             }
     if (langs.empty())
@@ -1749,9 +1749,8 @@ int enter_field()
     std::string animation_enter = tt.animation_enter, sound = tt.sound;
     int remove_after_entering = tt.remove_after_entering;
     int effect_triggered = 0, negative_amount = 0, amount = 0;
-    for (int i = 0; i < MAX_NUMBER_OF_ATTRIBUTES_MODIFIED_BY_TILE; ++i)
+    for (const auto& ma : tt.modify_attribute)
     {
-        const auto& ma = tt.modify_attribute[i];
         int ability    = ma.attribute;
         amount         = ma.amount;
         if (read_map_hidden(current_map, xpos, ypos) == 0 || ma.trigger_hidden == 1)

@@ -458,9 +458,8 @@ void load_character(char_struct& c, const std::string& path)
 int attribute_cap(int id)
 {
     int rc = -1;
-    for (int i = 0; i < MAX_NUMBER_OF_ABILITY_CAPS; ++i)
+    for (const auto& cp : ability_db[id].ability_cap)
     {
-        const auto& cp = ability_db[id].ability_cap[i];
         if (cp.ability > 0)
         {
             int amv = current_character.ability[cp.ability].attribute_max_value;
@@ -547,19 +546,18 @@ std::string ability_value_display(int id)
 {
     std::string rc = ability_expanded_value_display(id);
     int cur = 0;  // the original never assigns its local; kept for parity
-    for (int i = 0; i < MAX_NUMBER_OF_ABILITY_DISPLAYS; ++i)
-        if (!ability_db[id].display[i].message.empty())
-            if (cur >= ability_db[id].display[i].start_value && cur <= ability_db[id].display[i].end_value)
-                rc = replace_string(ability_db[id].display[i].message, "[value]", str(cur), true);
+    for (const auto& dsp : ability_db[id].display)
+        if (!dsp.message.empty())
+            if (cur >= dsp.start_value && cur <= dsp.end_value)
+                rc = replace_string(dsp.message, "[value]", str(cur), true);
     return rc;
 }
 
 std::string ability_bonus_text(int id)
 {
     std::string text;
-    for (int i = 0; i < MAX_NUMBER_OF_ATTRIBUTE_BONI; ++i)
+    for (const auto& b : ability_db[id].attribute_bonus)
     {
-        const auto& b = ability_db[id].attribute_bonus[i];
         if (b.attribute > 0 && b.displayed == 1)
         {
             if (!text.empty())
@@ -581,10 +579,10 @@ int ability_capped(int id, int bonus)
 int ability_available(int id)
 {
     int rc = 1;
-    for (int i = 0; i < MAX_NUMBER_OF_ABILITY_REQUIREMENTS; ++i)
+    for (const auto& rq : ability_db[id].ability_requirement)
     {
-        int attr = ability_db[id].ability_requirement[i].attribute;
-        int req = ability_db[id].ability_requirement[i].value;
+        int attr = rq.attribute;
+        int req = rq.value;
         if (attr > 0 && current_character.ability[attr].attribute_max_value < req)
             rc = 0;
     }
@@ -606,9 +604,8 @@ void character_info_screen()
     for (int i = 1; i < MAX_NUMBER_OF_ABILITIES; ++i)
     {
         int cur = attribute_current_val(i);
-        for (int j = 0; j < MAX_NUMBER_OF_ABILITY_DISPLAYS; ++j)
+        for (const auto& dsp : ability_db[i].display)
         {
-            const auto& dsp = ability_db[i].display[j];
             if (dsp.type == 2 &&
                 ((dsp.start_value <= cur && dsp.end_value >= cur) || (dsp.start_value == 0 && dsp.end_value == 0)))
             {
@@ -730,13 +727,13 @@ int experience_screen(int selected_entry, int number_of_entries, int offset, con
     p.text(372, 58, ability_db[i].name_display, ability_db[i].color);
     p.setFont(pb::FONT_VERDANA);
     int text_y = 82;
-    for (int j = 0; j < MAX_NUMBER_OF_ATTRIBUTE_BONI; ++j)
+    for (const auto& bonus_def : ability_db[i].attribute_bonus)
     {
-        int attribute = ability_db[i].attribute_bonus[j].attribute;
-        int bonus     = ability_db[i].attribute_bonus[j].bonus;
+        int attribute = bonus_def.attribute;
+        int bonus     = bonus_def.bonus;
         if (attribute == i)
             bonus2 = bonus;
-        if (attribute > 0 && ability_db[i].attribute_bonus[j].displayed == 1)
+        if (attribute > 0 && bonus_def.displayed == 1)
         {
             text = ability_db[attribute].name_display + "+" + str(bonus);
             if (ability_db[attribute].percentage == 1)
@@ -747,9 +744,8 @@ int experience_screen(int selected_entry, int number_of_entries, int offset, con
             text_y += 16;
         }
     }
-    for (int j = 0; j < MAX_NUMBER_OF_ABILITY_CAPS; ++j)
+    for (const auto& cp : ability_db[i].ability_cap)
     {
-        const auto& cp = ability_db[i].ability_cap[j];
         if (cp.ability > 0)
         {
             text    = ability_db[cp.ability].name_display;
@@ -774,9 +770,8 @@ int experience_screen(int selected_entry, int number_of_entries, int offset, con
             text_y += 16;
         }
     }
-    for (int j = 0; j < MAX_NUMBER_OF_ABILITY_REQUIREMENTS; ++j)
+    for (const auto& rq : ability_db[i].ability_requirement)
     {
-        const auto& rq = ability_db[i].ability_requirement[j];
         if (rq.attribute > 0)
         {
             text = message_list[MESSAGE_REQUIRED] + ": " + ability_db[rq.attribute].name_display + " " +
@@ -926,10 +921,10 @@ void experience(int experience_points, int game_start)
                 {
                     if (ability_available(selected_ability_id) == 1)
                     {
-                        for (int i = 0; i < MAX_NUMBER_OF_ATTRIBUTE_BONI; ++i)
+                        for (const auto& bonus_def : ability_db[selected_ability_id].attribute_bonus)
                         {
-                            int attribute = ability_db[selected_ability_id].attribute_bonus[i].attribute;
-                            int bonus     = ability_db[selected_ability_id].attribute_bonus[i].bonus;
+                            int attribute = bonus_def.attribute;
+                            int bonus     = bonus_def.bonus;
                             if (attribute > 0)
                             {
                                 auto& a = current_character.ability[attribute];
@@ -1137,9 +1132,8 @@ void update_abilities_adjustment_other()
         int cur = attribute_current_val(i);
         if (cur <= 0)
             continue;
-        for (int j = 0; j < MAX_NUMBER_OF_ABILITY_ADJUSTMENTS; ++j)
+        for (const auto& adj : ability_db[i].adjustment)
         {
-            const auto& adj = ability_db[i].adjustment[j];
             int attribute = adj.attribute;
             if (attribute <= 0)
                 continue;
