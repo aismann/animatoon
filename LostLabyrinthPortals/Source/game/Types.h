@@ -277,7 +277,9 @@ struct map_struct
 };
 
 // spider web over width x height fields (drawn with DrawNode, see WebShape.h), map XML:
-//   <web x="5" y="8" w="2" h="2" style="random" seed="1234"/>      fixed web
+//   <web x="5" y="8" w="3" h="3" style="random" seed="1234"/>      fixed web, x/y = middle field: the web is
+//                                                                 spun from the centre of that field (hub), for an
+//                                                                 even size the extra field is right / below
 //   <web random="yes" w="1-3" h="1-2" area="1,1,20,23"/>         position (and size range / seed) picked when the
 //                                                                 game loads the map; the savegame keeps the result
 // style: random (from the seed), orb, corner, tattered. seed 0 = new random seed. Webs are only decoration.
@@ -290,6 +292,11 @@ struct map_web_struct
     int style = -1;  // webshape::Style, -1 = from the seed
     int random = 0;  // position not chosen yet
     int area_x1 = -1, area_y1 = -1, area_x2 = -1, area_y2 = -1;  // where a random web may go (-1 = used part of the map)
+    // covered fields: left()..left()+width-1, top()..top()+height-1; hub field xpos/ypos = left()+hub_x()
+    int hub_x() const { return (width - 1) / 2; }
+    int hub_y() const { return (height - 1) / 2; }
+    int left() const { return xpos - hub_x(); }
+    int top() const { return ypos - hub_y(); }
 };
 
 struct map_transformation_struct

@@ -100,10 +100,9 @@ constexpr float kAnchorW = 1.45f;
 constexpr float kSpiralW = 0.85f;
 
 // ---------------------------------------------------------------- orb web (also the base of the tattered one)
-void buildOrb(Builder& b, Rng& r, float W, float H, bool tattered)
+void buildOrb(Builder& b, Rng& r, float W, float H, const Vec2& hub, bool tattered)
 {
     const float m  = 1.5f;
-    const Vec2 hub(W * (0.5f + r.range(-0.12f, 0.12f)), H * (0.5f + r.range(-0.12f, 0.12f)));
     const float sz = std::min(W, H);
     int n          = std::clamp((int)(7 + (W + H) / 32.f * 1.5f) + r.i(4), 9, 22);
     const float a0 = r.range(0.f, 2.f * kPi);
@@ -222,11 +221,17 @@ void buildOrb(Builder& b, Rng& r, float W, float H, bool tattered)
 }
 
 // ---------------------------------------------------------------- web in a corner
-void buildCorner(Builder& b, Rng& r, float W, float H)
+void buildCorner(Builder& b, Rng& r, float W, float H, const Vec2& hub)
 {
     const float m = 1.5f;
-    const int c   = r.i(4);  // 0 bottom left, 1 bottom right, 2 top right, 3 top left (DrawNode y up)
-    const Vec2 hub(c == 1 || c == 2 ? W - m : m, c >= 2 ? H - m : m);
+    // quarter with the most room (ties: from the seed); 0 up right, 1 up left, 2 down left, 3 down right (y up)
+    const float room[4] = {(W - hub.x) * (H - hub.y), hub.x * (H - hub.y), hub.x * hub.y, (W - hub.x) * hub.y};
+    float most          = 0;
+    for (float q : room)
+        most = std::max(most, q);
+    int c = r.i(4);
+    for (int k = 0; k < 4 && room[c] < most * 0.99f; ++k)
+        c = (c + 1) % 4;
     const float base = c * 0.5f * kPi;  // fan from base to base + 90 degrees
     int n            = std::clamp((int)(4 + (W + H) / 32.f) + r.i(3), 5, 14);
     std::vector<Vec2> end(n), edge(n);
@@ -294,7 +299,7 @@ int resolveStyle(int style, uint32_t seed)
     return k < 5 ? STYLE_ORB : k < 8 ? STYLE_CORNER : STYLE_TATTERED;
 }
 
-void draw(DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, float t, float alpha)
+void draw(DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, int hubX, int hubY, float t, float alpha)
 {
     d->clear();
     if (alpha <= 0.01f)
@@ -304,15 +309,26 @@ void draw(DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, float t
     const float W = tilesW * kTile, H = tilesH * kTile;
     const bool picked = style < 0 || style >= STYLE_COUNT;
     style             = resolveStyle(style, seed);
-    if (picked && style == STYLE_CORNER && (tilesW >= 2 * tilesH || tilesH >= 2 * tilesW))
-        style = STYLE_ORB;  // a corner web looks squashed in a long strip
+
+    // always spun from the centre of the hub tile (tile rows count from the top, DrawNode y goes up)
+    hubX = std::clamp(hubX, 0, tilesW - 1);
+    hubY = std::clamp(hubY, 0, tilesH - 1);
+    const Vec2 hub((hubX + 0.5f) * kTile, H - (hubY + 0.5f) * kTile);
+    if (picked && style == STYLE_CORNER)
+    {
+        // the fan only fills one quarter around the hub: pick it at random only if that quarter is big enough
+        float most = std::max(std::max((W - hub.x) * (H - hub.y), hub.x * (H - hub.y)),
+                              std::max(hub.x * hub.y, (W - hub.x) * hub.y));
+        if (most < 0.4f * W * H)
+            style = STYLE_ORB;
+    }
 
     Rng r(seed);
     Builder b;
     if (style == STYLE_CORNER)
-        buildCorner(b, r, W, H);
+        buildCorner(b, r, W, H, hub);
     else
-        buildOrb(b, r, W, H, style == STYLE_TATTERED);
+        buildOrb(b, r, W, H, hub, style == STYLE_TATTERED);
 
     // breeze: the middle of the web moves, the anchors at the edges stay put
     const float sz    = std::min(W, H);

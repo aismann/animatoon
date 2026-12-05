@@ -260,7 +260,7 @@ int items_at(int x, int y)
 map_web_struct* web_at_(int x, int y)
 {
     for (auto& w : map_web)
-        if (!w.random && x >= w.xpos && x < w.xpos + w.width && y >= w.ypos && y < w.ypos + w.height)
+        if (!w.random && x >= w.left() && x < w.left() + w.width && y >= w.top() && y < w.top() + w.height)
             return &w;
     return nullptr;
 }
@@ -1417,8 +1417,9 @@ void clamp_web(map_web_struct& w)
         w.height_max = imax(w.height, imin(8, w.height_max));
     if (!w.random)
     {
-        w.xpos = imax(0, imin(MAP_DIMENSION_X - w.width, w.xpos));
-        w.ypos = imax(0, imin(MAP_DIMENSION_Y - w.height, w.ypos));
+        // x / y is the middle field (hub): keep all covered fields on the map
+        w.xpos = imax(w.hub_x(), imin(MAP_DIMENSION_X - w.width + w.hub_x(), w.xpos));
+        w.ypos = imax(w.hub_y(), imin(MAP_DIMENSION_Y - w.height + w.hub_y(), w.ypos));
     }
 }
 
@@ -1434,8 +1435,8 @@ void web_screen(map_web_struct* w)
                                      : T("Web", "Netz")));
         if (!w->random)
         {
-            v.push_back(pint("x", &w->xpos, fix));
-            v.push_back(pint("y", &w->ypos, fix));
+            v.push_back(pint(T("x (middle field)", "x (Mittelfeld)"), &w->xpos, fix));
+            v.push_back(pint(T("y (middle field)", "y (Mittelfeld)"), &w->ypos, fix));
             v.push_back(pint(T("Width (fields)", "Breite (Felder)"), &w->width, fix));
             v.push_back(pint(T("Height (fields)", "Höhe (Felder)"), &w->height, fix));
         }
@@ -1686,9 +1687,9 @@ void draw_editor(int hx, int hy, int pal_hover)
         if (it.xpos >= g_vx && it.xpos < g_vx + VIEW && it.ypos >= g_vy && it.ypos < g_vy + VIEW)
             draw_item_icon(it.type, (it.xpos - g_vx) * 32.f, (it.ypos - g_vy) * 32.f);
     for (auto& w : map_web)
-        if (!w.random && w.xpos + w.width > g_vx && w.xpos < g_vx + VIEW && w.ypos + w.height > g_vy &&
-            w.ypos < g_vy + VIEW)
-            draw_web(w, (w.xpos - g_vx) * 32.f, (w.ypos - g_vy) * 32.f);
+        if (!w.random && w.left() + w.width > g_vx && w.left() < g_vx + VIEW && w.top() + w.height > g_vy &&
+            w.top() < g_vy + VIEW)
+            draw_web(w, (w.left() - g_vx) * 32.f, (w.top() - g_vy) * 32.f);
     for (auto& m : monster)
         if (m.xpos >= g_vx && m.xpos < g_vx + VIEW && m.ypos >= g_vy && m.ypos < g_vy + VIEW)
             draw_monster_icon(m.type, (m.xpos - g_vx) * 32.f, (m.ypos - g_vy) * 32.f);
@@ -1875,10 +1876,11 @@ void draw_editor(int hx, int hy, int pal_hover)
                      "Karte ziehen, um die Ansicht zu verschieben. Pfeiltasten und Mausrad scrollen auch.");
             break;
         case TOOL_WEB:
-            help = T("Click a field: a spider web starts there (top left). Click a web to edit it (size, style, "
-                     "shape, delete). Random webs are placed by the game.",
-                     "Feld anklicken: dort beginnt ein Spinnennetz (oben links). Netz anklicken: bearbeiten (Größe, "
-                     "Stil, Form, löschen). Zufallsnetze platziert das Spiel.");
+            help = T("Click a field: a spider web is spun from the centre of that field (it is the middle of the "
+                     "web). Click a web to edit it (size, style, shape, delete). Random webs are placed by the game.",
+                     "Feld anklicken: das Spinnennetz wird vom Mittelpunkt dieses Felds aus gesponnen (es ist die "
+                     "Mitte des Netzes). Netz anklicken: bearbeiten (Größe, Stil, Form, löschen). Zufallsnetze "
+                     "platziert das Spiel.");
             break;
         }
         p.setFont(pb::FONT_DEFAULT);

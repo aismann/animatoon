@@ -340,7 +340,8 @@ void Platform::creature(int id, int variant, int pose, int facing, uint32_t pose
     _back.push_back(std::move(c));
 }
 
-void Platform::web(uint32_t seed, int style, int tilesW, int tilesH, float x, float y, float w, float h, int alpha)
+void Platform::web(uint32_t seed, int style, int tilesW, int tilesH, int hubX, int hubY, float x, float y, float w,
+                   float h, int alpha)
 {
     Cmd c;
     c.type      = Cmd::Web;
@@ -348,6 +349,8 @@ void Platform::web(uint32_t seed, int style, int tilesW, int tilesH, float x, fl
     c.poseStart = seed;
     c.sw        = std::clamp(tilesW, 1, 16);
     c.sh        = std::clamp(tilesH, 1, 16);
+    c.variant   = (uint8_t)std::clamp(hubX, 0, c.sw - 1);
+    c.pose      = (uint8_t)std::clamp(hubY, 0, c.sh - 1);
     c.x         = x;
     c.y         = y;
     c.w         = w;

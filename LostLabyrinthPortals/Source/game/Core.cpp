@@ -1187,7 +1187,7 @@ uint32_t new_web_seed()
 const map_web_struct* web_at(int x, int y)
 {
     for (auto& w : map_web)
-        if (!w.random && x >= w.xpos && x < w.xpos + w.width && y >= w.ypos && y < w.ypos + w.height)
+        if (!w.random && x >= w.left() && x < w.left() + w.width && y >= w.top() && y < w.top() + w.height)
             return &w;
     return nullptr;
 }
@@ -1294,7 +1294,7 @@ void place_random_webs(map_struct& m)
             continue;
         }
         const Spot& s = good[(size_t)rnd((int)good.size() - 1)];
-        w.xpos = s.x, w.ypos = s.y, w.random = 0;
+        w.xpos = s.x + w.hub_x(), w.ypos = s.y + w.hub_y(), w.random = 0;
         ++it;
     }
 }

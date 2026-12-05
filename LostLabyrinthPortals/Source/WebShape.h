@@ -18,7 +18,7 @@ enum Style
 {
     STYLE_RANDOM = -1,
     STYLE_ORB    = 0,  // round orb web with hub, spokes and capture spiral, anchored at the tile edges
-    STYLE_CORNER,      // quarter web spun into one corner of the area (fan of spokes + arcs)
+    STYLE_CORNER,      // quarter web: fan of spokes + arcs from the hub into one quarter (the one with most room)
     STYLE_TATTERED,    // old torn orb web: missing threads, dangling broken spokes, dusty grey
     STYLE_COUNT
 };
@@ -27,8 +27,10 @@ enum Style
 int resolveStyle(int style, uint32_t seed);
 
 // Draws one frame into `d` (clears it first). The web fills the box (0,0)..(tilesW*kTile, tilesH*kTile) in
-// DrawNode coordinates. t = seconds (animation clock), alpha = overall opacity 0..1.
-void draw(ax::DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, float t, float alpha = 1.f);
+// DrawNode coordinates and is always spun from the centre of tile (hubX, hubY) (counted from the top left tile):
+// the hub of the orb webs, the tip of the corner fan. t = seconds (animation clock), alpha = overall opacity 0..1.
+void draw(ax::DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, int hubX, int hubY, float t,
+          float alpha = 1.f);
 
 // Creates an empty DrawNode for draw(): anchor bottom left.
 ax::DrawNode* create();

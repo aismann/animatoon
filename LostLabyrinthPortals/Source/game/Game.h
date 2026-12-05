@@ -190,7 +190,7 @@ int web_style_from_name(const std::string& s);
 uint32_t new_web_seed();
 void place_random_webs(map_struct& m);
 const map_web_struct* web_at(int x, int y);  // web covering the field, nullptr = none
-void draw_web(const map_web_struct& w, float x, float y, int alpha = 255);
+void draw_web(const map_web_struct& w, float x, float y, int alpha = 255);  // x, y = top left of the covered fields
 void create_dungeon_level(map_struct& m, const dungeon_struct& d);
 void enter_portal();
 int enter_field();
