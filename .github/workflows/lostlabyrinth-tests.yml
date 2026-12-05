@@ -1,0 +1,44 @@
+# Lost Labyrinth: Portals - builds and runs the tests of the engine-free code (Source/game, Source/pb)
+# with Clang 18 + libc++ (same compiler/library as Android NDK r27) and GCC.
+name: Lost Labyrinth tests
+
+on:
+  push:
+    paths:
+      - "LostLabyrinthPortals/Source/**"
+      - "LostLabyrinthPortals/Content/**"
+      - "LostLabyrinthPortals/tests/**"
+      - ".github/workflows/lostlabyrinth-tests.yml"
+  pull_request:
+    paths:
+      - "LostLabyrinthPortals/**"
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: clang18-libc++ (like NDK r27)
+            cxx: clang++-18
+            flags: -stdlib=libc++
+            packages: clang-18 libc++-18-dev libc++abi-18-dev
+          - name: gcc
+            cxx: g++
+            flags: ""
+            packages: g++
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install compiler
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
+      - name: Configure
+        run: >
+          cmake -S LostLabyrinthPortals/tests -B build-tests
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}"
+      - name: Build
+        run: cmake --build build-tests -j4
+      - name: Run
+        run: ctest --test-dir build-tests --output-on-failure
