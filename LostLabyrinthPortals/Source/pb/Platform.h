@@ -124,6 +124,7 @@ enum CreatureId
     CREATURE_ANTLION,     // see AntlionShape.h
     CREATURE_SCORPION,    // see ScorpionShape.h
     CREATURE_TIGER,       // see TigerShape.h
+    CREATURE_ZOMBIE,      // see ZombieShape.h
     CREATURE_COUNT
 };
 

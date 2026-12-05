@@ -226,4 +226,7 @@
 	<monster id="72" name="Tiger" tile="34" attack="100" defense="30" strength="6" hitpoints="30" armor="1" level="5" speed="6" class="tiger|animal|drawnode">
 		<name language="Deutsch">Tiger</name>
 	</monster>
+	<monster id="73" name="Zombie" tile="41" attack="60" defense="5" strength="4" hitpoints="18" armor="0" level="3" speed="2" class="undead|humanoid|zombie" immune="mind|illusion|death">
+		<name language="Deutsch">Zombie</name>
+	</monster>
 </Lost_Labyrinth_Monster>
