@@ -10,6 +10,7 @@
 #include "pb/Platform.h"
 #include "MobileController.h"
 #include "ListMenuView.h"
+#include "ShapeSpriteCache.h"
 
 class MainScene : public ax::Scene
 {
@@ -31,8 +32,10 @@ private:
     void present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor);
     ax::Sprite* nextSprite();
     ax::Label* nextLabel(int font);
-    void animateCreatures();  // redraws the animated DrawNode monsters (pb::Cmd::Creature) every frame
-    void animateWebs();       // redraws the spider webs (pb::Cmd::Web) every frame
+    void animateCreatures();  // animated DrawNode monsters (pb::Cmd::Creature): baked sprite frame or live DrawNode
+    void animateWebs();       // spider webs (pb::Cmd::Web): baked sprite frame or live DrawNode
+    void refreshShapes();     // static vector shapes (pb::Cmd::Shape): swap in the baked sprite once it is ready
+    float updateBakeScale();  // screen pixels per design unit; clears the baked pictures when it changed
     void setupController();
     void syncTextInput();  // shows / hides the ui::EditBox the game thread asked for (pb::Platform::textInputOpen)
 
@@ -45,12 +48,20 @@ private:
     std::array<size_t, pb::FONT_COUNT> _labelUsed{};
     std::vector<ax::Texture2D*> _textures;  // per sheet
     ax::Texture2D* _white = nullptr;
+    // All DrawNode graphics are shown as sprites baked with DrawNodeToSprite (see ShapeSpriteCache.h); the
+    // DrawNodes are only drawn live until the picture for the current frame is baked.
+    ShapeSpriteCache _baked;
+    float _bakeScale = 0;  // screen pixels per design unit the pictures were baked for
     std::array<ax::DrawNode*, pb::SHAPE_COUNT> _shapes{};  // vector graphics for pb::Cmd::Shape (e.g. body outline)
+    std::array<ax::Sprite*, pb::SHAPE_COUNT> _shapeSprites{};  // their baked pictures
+    std::array<ax::Vec2, pb::SHAPE_COUNT> _shapeDrawSize{};    // size the shape was last presented with
     // animated DrawNode monsters (spider ...), pooled like the sprites; params of the last presented frame
     struct CreatureSlot
     {
         ax::DrawNode* node = nullptr;
+        ax::Sprite* sprite = nullptr;  // baked frame (same position / rotation / z as node)
         int kind = 0, variant = 0;
+        float w = 0, h = 0;            // drawn size in design units
         pb::CreaturePose pose = pb::CREATURE_IDLE;
         uint32_t poseStart = 0;
         float alpha = 1.f;
@@ -61,7 +72,9 @@ private:
     struct WebSlot
     {
         ax::DrawNode* node = nullptr;
+        ax::Sprite* sprite = nullptr;  // baked frame
         uint32_t seed = 0;
+        float sx = 1, sy = 1;          // design units per web unit
         int style = -1, tilesW = 1, tilesH = 1;
         float alpha = 1.f;
     };

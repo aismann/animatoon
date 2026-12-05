@@ -62,11 +62,11 @@ void idleAnim(Anim& a, float t)
 {
     a.gaitPhase = t * 2.f * kPi / 2.8f;
     a.gaitAmp   = 0.05f;
-    a.breathe   = 0.04f * std::sin(t * 2.f * kPi / 1.9f);
-    // jaws slowly open, then snap shut every ~2.6 s
-    const float c = std::fmod(t, 2.6f);
+    a.breathe   = 0.04f * std::sin(t * 2.f * kPi / (11.2f / 6.f));
+    // jaws slowly open, then snap shut every 2.8 s
+    const float c = std::fmod(t, 2.8f);
     a.jaw         = c < 2.2f ? 0.15f + 0.55f * ease(c / 2.2f) : 0.70f * (1.f - ease((c - 2.2f) / 0.08f));
-    const float h = std::fmod(t + 0.9f, 3.7f);
+    const float h = std::fmod(t + 0.9f, 11.2f / 3.f);
     if (h < 0.35f)
         a.headTurn = 0.25f * std::sin(h / 0.35f * 2.f * kPi);
 }
@@ -78,7 +78,7 @@ Anim animate(pb::CreaturePose pose, float t, float alpha)
     switch (pose)
     {
     case pb::CREATURE_RUN:
-        a.gaitPhase = t * 2.f * kPi / 0.24f;
+        a.gaitPhase = t * 2.f * kPi / antlionshape::kLoopRun;
         a.gaitAmp   = 0.38f;
         a.wiggle    = 0.7f * std::sin(a.gaitPhase);
         a.breathe   = 0.04f * std::sin(2.f * a.gaitPhase);

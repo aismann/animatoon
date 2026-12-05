@@ -12,6 +12,9 @@
 namespace webshape
 {
 constexpr float kTile = 32.f;  // one map tile in DrawNode units
+// the animation (breeze, swinging threads, dew glints) repeats exactly every kLoop seconds, so MainScene can
+// bake a fixed set of frames once (DrawNodeToSprite) and replay them as sprites
+constexpr float kLoop = 16.f;
 
 // web styles; STYLE_RANDOM lets the seed pick one
 enum Style

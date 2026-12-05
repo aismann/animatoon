@@ -360,13 +360,14 @@ void draw(DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, float t
     const float sz    = std::min(W, H);
     const float amp   = 0.7f + 0.25f * std::min(tilesW, tilesH);
     const float ph    = (seed % 1000) * 0.0137f;
-    const float gust  = 0.75f + 0.25f * std::sin(t * 0.37f + ph);
+    const float w0    = 2.f * std::numbers::pi_v<float> / kLoop;  // every motion is a whole multiple of w0
+    const float gust  = 0.75f + 0.25f * std::sin(t * w0 + ph);
     auto warp         = [&](const Vec2& p) {
         float e    = std::min(std::min(p.x, W - p.x), std::min(p.y, H - p.y));
         float flex = std::clamp(e / (0.5f * sz), 0.f, 1.f);
         flex       = flex * (2.f - flex);
-        return Vec2(p.x + amp * gust * flex * std::sin(t * 1.35f + ph + p.y * 0.045f),
-                    p.y + 0.5f * amp * gust * flex * std::sin(t * 1.05f + ph * 1.7f + p.x * 0.05f));
+        return Vec2(p.x + amp * gust * flex * std::sin(t * 3.f * w0 + ph + p.y * 0.045f),
+                    p.y + 0.5f * amp * gust * flex * std::sin(t * 3.f * w0 + ph * 1.7f + p.x * 0.05f));
     };
 
     const bool old = style == STYLE_TATTERED;
@@ -380,7 +381,7 @@ void draw(DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, float t
     for (const auto& h : b.hangs)
     {
         Vec2 top = warp(h.at);
-        float sw = std::sin(t * 1.6f + h.phase) * 0.35f;
+        float sw = std::sin(t * 4.f * w0 + h.phase) * 0.35f;
         Vec2 mid = top + Vec2(sw * h.len * 0.3f, -h.len * 0.5f);
         Vec2 bot = top + Vec2(sw * h.len, -h.len);
         d->drawSegment(top, mid, kSpiralW, thread);
@@ -390,7 +391,7 @@ void draw(DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, float t
     if (b.cocoon)
     {
         Vec2 top = warp(b.cocoonTop);
-        Vec2 at  = warp(b.cocoonAt) + Vec2(std::sin(t * 1.2f + ph) * 0.5f, 0);
+        Vec2 at  = warp(b.cocoonAt) + Vec2(std::sin(t * 3.f * w0 + ph) * 0.5f, 0);
         d->drawSegment(top, at, kSpiralW, spoke);
         const Color silk(0.93f, 0.92f, 0.86f, 0.88f * alpha), shade(0.70f, 0.68f, 0.62f, 0.85f * alpha);
         d->drawDot(at + Vec2(0, -0.6f), 2.3f, shade);
@@ -403,7 +404,7 @@ void draw(DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, float t
     // dew drops: dim most of the time, now and then one glints
     for (size_t i = 0; i < b.dew.size(); ++i)
     {
-        float g = std::max(0.f, std::sin(t * 0.8f + b.dewPhase[i] * 3.f));
+        float g = std::max(0.f, std::sin(t * 2.f * w0 + b.dewPhase[i] * 3.f));
         g       = std::pow(g, 14.f);
         Vec2 p  = warp(b.dew[i]);
         d->drawDot(p, 0.65f + 0.35f * g, Color(0.85f, 0.92f, 1.f, (0.40f + 0.25f * g) * alpha));

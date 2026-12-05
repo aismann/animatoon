@@ -28,7 +28,10 @@ set(CMAKE_MODULE_PATH
 include(AXGameEngineOptions)
 include(AXGameEngineSetup)
 
-# The common cross-platforms source files and header files
+# The common cross-platforms source files and header files.
+# Source/DrawNodeToSprite.h/.cpp is a copy of projects/globals/DrawNodeToSprite (bakes the DrawNode graphics into
+# sprites, used through Source/ShapeSpriteCache); like MobileController it is copied so the branch builds on its own.
+# New .cpp files are picked up by the GLOB below: re-run CMake (configure) after adding one.
 file(GLOB_RECURSE GAME_HEADER
   Source/*.h Source/*.hpp
 )

@@ -1,6 +1,7 @@
 #include "MainScene.h"
 
 #include <algorithm>
+#include <cmath>
 #include <unordered_map>
 
 #include "BodyShape.h"
@@ -89,6 +90,129 @@ public:
 };
 TextInputDelegate g_textInputDelegate;
 
+// ---- DrawNode graphics baked to sprites (ShapeSpriteCache / DrawNodeToSprite)
+// frames per second of the baked animations; the looping poses get a fixed number of frames per loop
+constexpr float kIdleFps  = 15.f;
+constexpr int kRunFrames  = 12;  // per gait cycle (0.25 .. 0.27 s)
+constexpr float kFightFps = 30.f;
+constexpr float kDeadFps  = 20.f;
+constexpr float kCreaturePad = 10.f;  // legs / lunge reach out of the 32 x 32 box
+constexpr float kWebPad      = 4.f;   // anchor threads end at the box edge, the breeze moves them a bit
+constexpr float kShapePad    = 2.f;   // stroke ends
+constexpr float kShapeOversample = 2.f;  // static shapes are baked once, so sharper than 1:1 is cheap
+// texture memory one web may use for its frames (bigger webs get fewer frames per kLoop)
+constexpr size_t kWebBytes = 20u * 1024u * 1024u;
+
+struct CreatureTiming
+{
+    float fight, dead, idle, run;
+};
+CreatureTiming creatureTiming(int kind)
+{
+    switch (kind)
+    {
+    case pb::CREATURE_ANTLION:
+        return {antlionshape::kPoseFight, antlionshape::kPoseDead, antlionshape::kLoopIdle, antlionshape::kLoopRun};
+    case pb::CREATURE_SCORPION:
+        return {scorpionshape::kPoseFight, scorpionshape::kPoseDead, scorpionshape::kLoopIdle,
+                scorpionshape::kLoopRun};
+    default:
+        return {spidershape::kPoseFight, spidershape::kPoseDead, spidershape::kLoopIdle, spidershape::kLoopRun};
+    }
+}
+
+// baked frames of one creature pose: frame i is drawn at i * step seconds
+struct CreatureSeq
+{
+    pb::CreaturePose pose = pb::CREATURE_IDLE;
+    int frames            = 1;
+    float step            = 0.1f;
+    bool loop             = true;
+};
+CreatureSeq creatureSeq(int kind, pb::CreaturePose pose)
+{
+    const CreatureTiming tm = creatureTiming(kind);
+    switch (pose)
+    {
+    case pb::CREATURE_RUN:
+        return {pb::CREATURE_RUN, kRunFrames, tm.run / kRunFrames, true};
+    case pb::CREATURE_FIGHT:
+        return {pb::CREATURE_FIGHT, (int)std::ceil(tm.fight * kFightFps), 1.f / kFightFps, false};
+    case pb::CREATURE_DEAD:
+        return {pb::CREATURE_DEAD, (int)std::ceil(tm.dead * kDeadFps), 1.f / kDeadFps, false};
+    default:
+    {
+        const int n = std::max(1, (int)std::lround(tm.idle * kIdleFps));
+        return {pb::CREATURE_IDLE, n, tm.idle / n, true};
+    }
+    }
+}
+
+// the baked frame that shows a creature `t` seconds into `pose`
+struct CreatureFrame
+{
+    CreatureSeq seq;
+    int index = 0;
+    bool gone = false;  // dead and faded out
+};
+CreatureFrame creatureFrame(int kind, pb::CreaturePose pose, float t)
+{
+    const CreatureTiming tm = creatureTiming(kind);
+    t                       = std::max(t, 0.f);
+    if (pose == pb::CREATURE_FIGHT && t >= tm.fight)
+    {
+        pose = pb::CREATURE_IDLE;  // the shapes go back to idle after the attack
+        t -= tm.fight;
+    }
+    CreatureFrame f;
+    f.seq = creatureSeq(kind, pose);
+    if (f.seq.loop)
+        f.index = std::clamp((int)(std::fmod(t, f.seq.frames * f.seq.step) / f.seq.step), 0, f.seq.frames - 1);
+    else
+    {
+        f.index = (int)(t / f.seq.step);
+        f.gone  = f.index >= f.seq.frames;  // only DEAD ends invisible; FIGHT was turned into IDLE above
+    }
+    return f;
+}
+
+void drawCreature(DrawNode* d, int kind, int variant, pb::CreaturePose pose, float t, float alpha)
+{
+    switch (kind)
+    {
+    case pb::CREATURE_ANTLION:
+        antlionshape::draw(d, variant, pose, t, alpha);
+        break;
+    case pb::CREATURE_SCORPION:
+        scorpionshape::draw(d, variant, pose, t, alpha);
+        break;
+    case pb::CREATURE_SPIDER:
+    default:
+        spidershape::draw(d, variant, pose, t, alpha);
+        break;
+    }
+}
+
+void drawShape(int id, DrawNode* d)
+{
+    switch (id)
+    {
+    case pb::SHAPE_BODY:
+        bodyshape::draw(d);
+        break;
+    default:
+        break;
+    }
+}
+
+Sprite* createBakedSprite(Node* parent)
+{
+    auto* s = Sprite::create();
+    s->setVisible(false);
+    parent->addChild(s);
+    return s;
+}
+
 Color32 toColor(uint32_t c, uint8_t alpha = 255)
 {
     return Color32((uint8_t)(c & 255), (uint8_t)((c >> 8) & 255), (uint8_t)((c >> 16) & 255), alpha);
@@ -108,12 +232,14 @@ bool MainScene::init()
     addChild(_layer, 0);
     // vector graphics, built once and only positioned / scaled per frame
     _shapes[pb::SHAPE_BODY] = bodyshape::create();
-    for (auto* s : _shapes)
-        if (s)
+    for (size_t i = 0; i < _shapes.size(); ++i)
+        if (auto* s = _shapes[i])
         {
             s->setVisible(false);
             _layer->addChild(s);
+            _shapeSprites[i] = createBakedSprite(_layer);
         }
+    updateBakeScale();
 
     measureFonts();
 
@@ -431,6 +557,25 @@ ax::Texture2D* MainScene::loadSheetTexture(const std::string& relPath)
     return result ? result : cache->addImage(relPath);
 }
 
+float MainScene::updateBakeScale()
+{
+    // SHOW_ALL: the 640 x 480 design area is scaled up uniformly to fit the window / screen
+    float s = 1.f;
+    if (auto* rv = _director->getRenderView())
+    {
+        const Vec2 fs = rv->getWindowSize();
+        if (fs.x > 0 && fs.y > 0)
+            s = std::min(fs.x / kW, fs.y / kH);
+    }
+    s = ShapeSpriteCache::quantizeScale(std::clamp(s, 1.f, 3.f));  // above 3x the GPU memory grows too fast
+    if (s != _bakeScale)
+    {
+        _baked.clear();  // pictures of the old size would look blurry or waste memory
+        _bakeScale = s;
+    }
+    return s;
+}
+
 void MainScene::animateCreatures()
 {
     if (_creatureUsed == 0)
@@ -438,20 +583,52 @@ void MainScene::animateCreatures()
     const uint32_t now = pb::Platform::get().elapsedMs();
     for (size_t i = 0; i < _creatureUsed; ++i)
     {
-        const auto& c = _creatures[i];
-        const float t = (now >= c.poseStart ? now - c.poseStart : 0u) / 1000.f;
-        switch (c.kind)
+        auto& c           = _creatures[i];
+        const float t     = (now >= c.poseStart ? now - c.poseStart : 0u) / 1000.f;
+        const CreatureFrame f = creatureFrame(c.kind, c.pose, t);
+        if (f.gone)
         {
-        case pb::CREATURE_ANTLION:
-            antlionshape::draw(c.node, c.variant, c.pose, t, c.alpha);
-            break;
-        case pb::CREATURE_SCORPION:
-            scorpionshape::draw(c.node, c.variant, c.pose, t, c.alpha);
-            break;
-        case pb::CREATURE_SPIDER:
-        default:
-            spidershape::draw(c.node, c.variant, c.pose, t, c.alpha);
-            break;
+            c.node->setVisible(false);
+            c.sprite->setVisible(false);
+            continue;
+        }
+        const float sx    = c.w / spidershape::kSize, sy = c.h / spidershape::kSize;
+        const float scale = ShapeSpriteCache::quantizeScale(_bakeScale * std::max(sx, sy));
+        const int kind = c.kind, variant = c.variant;
+        auto frameKey  = [&](int index) {
+            return ShapeSpriteCache::makeKey(1, kind, variant, (int)f.seq.pose, index, (int)(scale * 4.f));
+        };
+        auto bake = [&](int index) {
+            const float ft = index * f.seq.step;
+            return _baked.get(frameKey(index), Vec2(spidershape::kSize, spidershape::kSize), kCreaturePad, scale,
+                              [&](DrawNode* d) { drawCreature(d, kind, variant, f.seq.pose, ft, 1.f); });
+        };
+        const auto* baked = bake(f.index);
+        // bake the rest of the pose right away (a few frames per frame), so the live DrawNode is only needed
+        // briefly and DrawNodeToSprite's capture passes are over quickly
+        for (int k = 1; k < f.seq.frames && _baked.canBake(); ++k)
+        {
+            const int j = f.seq.loop ? (f.index + k) % f.seq.frames : f.index + k;
+            if (j >= f.seq.frames)
+                break;
+            bake(j);
+        }
+        if (baked)
+        {
+            ShapeSpriteCache::apply(c.sprite, *baked, sx, sy, Vec2(0.5f, 0.5f));
+            c.sprite->setOpacity((uint8_t)std::lround(std::clamp(c.alpha, 0.f, 1.f) * 255.f));
+            c.sprite->setVisible(true);
+            if (c.node->isVisible())
+            {
+                c.node->setVisible(false);
+                c.node->clear();
+            }
+        }
+        else  // not baked yet: draw live, as smooth as before
+        {
+            drawCreature(c.node, c.kind, c.variant, c.pose, t, c.alpha);
+            c.node->setVisible(true);
+            c.sprite->setVisible(false);
         }
     }
 }
@@ -463,8 +640,77 @@ void MainScene::animateWebs()
     const float t = pb::Platform::get().elapsedMs() / 1000.f;
     for (size_t i = 0; i < _webUsed; ++i)
     {
-        const auto& w = _webs[i];
-        webshape::draw(w.node, w.seed, w.style, w.tilesW, w.tilesH, t, w.alpha);
+        auto& w           = _webs[i];
+        const int tw      = std::clamp(w.tilesW, 1, 16), th = std::clamp(w.tilesH, 1, 16);
+        const Vec2 size(tw * webshape::kTile, th * webshape::kTile);
+        const float scale = ShapeSpriteCache::quantizeScale(_bakeScale * std::max(w.sx, w.sy));
+        const float frameBytes = (size.x + 2 * kWebPad) * scale * (size.y + 2 * kWebPad) * scale * 4.f;
+        const int frames  = std::clamp((int)(kWebBytes / std::max(frameBytes, 1.f)), 32, 192);
+        const float u     = std::fmod(t, webshape::kLoop) / webshape::kLoop;
+        const int index   = std::clamp((int)(u * frames), 0, frames - 1);
+        const uint32_t seed = w.seed;
+        const int style     = w.style;
+        auto bake           = [&](int frame) {
+            const float when = frame * webshape::kLoop / frames;
+            return _baked.get(
+                ShapeSpriteCache::makeKey(2, seed, style, tw, th, frames, frame, (int)(scale * 4.f)), size, kWebPad,
+                scale, [&](DrawNode* d) { webshape::draw(d, seed, style, tw, th, when, 1.f); });
+        };
+        const auto* baked = bake(index);
+        for (int k = 1; k < frames && _baked.canBake(); ++k)  // the rest of the loop, a few per frame
+            bake((index + k) % frames);
+        if (baked)
+        {
+            ShapeSpriteCache::apply(w.sprite, *baked, w.sx, w.sy, Vec2::zero);
+            w.sprite->setOpacity((uint8_t)std::lround(std::clamp(w.alpha, 0.f, 1.f) * 255.f));
+            w.sprite->setVisible(true);
+            if (w.node->isVisible())
+            {
+                w.node->setVisible(false);
+                w.node->clear();
+            }
+        }
+        else
+        {
+            webshape::draw(w.node, w.seed, w.style, w.tilesW, w.tilesH, t, w.alpha);
+            w.node->setVisible(true);
+            w.sprite->setVisible(false);
+        }
+    }
+}
+
+void MainScene::refreshShapes()
+{
+    for (size_t id = 0; id < _shapes.size(); ++id)
+    {
+        auto* node = _shapes[id];
+        auto* spr  = _shapeSprites[id];
+        if (!node || !spr)
+            continue;
+        const Vec2 ds   = _shapeDrawSize[id];
+        const Vec2 size = node->getContentSize();
+        if (ds.x <= 0 || ds.y <= 0 || size.x <= 0 || size.y <= 0)
+        {
+            node->setVisible(false);
+            spr->setVisible(false);
+            continue;
+        }
+        const float sx = ds.x / size.x, sy = ds.y / size.y;
+        const float scale =
+            ShapeSpriteCache::quantizeScale(_bakeScale * std::max(sx, sy) * kShapeOversample);
+        const uint64_t key = ShapeSpriteCache::makeKey(3, (int)id, (int)(scale * 4.f));
+        const int sid      = (int)id;
+        if (const auto* baked = _baked.get(key, size, kShapePad, scale, [sid](DrawNode* d) { drawShape(sid, d); }))
+        {
+            ShapeSpriteCache::apply(spr, *baked, sx, sy, Vec2::zero);
+            spr->setVisible(true);
+            node->setVisible(false);
+        }
+        else
+        {
+            node->setVisible(true);
+            spr->setVisible(false);
+        }
     }
 }
 
@@ -477,9 +723,7 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
     _z             = 0;
     _creatureUsed  = 0;
     _webUsed       = 0;
-    for (auto* s : _shapes)
-        if (s)
-            s->setVisible(false);
+    _shapeDrawSize.fill(Vec2::zero);  // refreshShapes() hides the shapes this frame doesn't draw
     int sheetCount = plat.sheetCount();
     if ((int)_textures.size() < sheetCount)
         _textures.resize((size_t)sheetCount, nullptr);
@@ -549,13 +793,17 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             if (c.sheet < 0 || c.sheet >= pb::SHAPE_COUNT || !_shapes[(size_t)c.sheet])
                 break;
             auto* s          = _shapes[(size_t)c.sheet];
+            auto* spr        = _shapeSprites[(size_t)c.sheet];
             const Vec2 size  = s->getContentSize();
             if (size.x <= 0 || size.y <= 0 || c.w <= 0 || c.h <= 0)
                 break;
-            s->setVisible(true);
-            s->setLocalZOrder(_z++);
+            _shapeDrawSize[(size_t)c.sheet] = Vec2(c.w, c.h);  // live DrawNode or baked sprite: refreshShapes()
+            const int z = _z++;
+            s->setLocalZOrder(z);
             s->setScale(c.w / size.x, c.h / size.y);
             s->setPosition(Vec2(c.x, kH - c.y - c.h));
+            spr->setLocalZOrder(z);
+            spr->setPosition(s->getPosition());
             break;
         }
         case pb::Cmd::Creature:
@@ -566,7 +814,9 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             {
                 CreatureSlot slot;
                 slot.node = spidershape::create();  // empty 32x32 DrawNode, used for every creature kind
+                slot.node->setVisible(false);
                 _layer->addChild(slot.node);
+                slot.sprite = createBakedSprite(_layer);
                 _creatures.push_back(slot);
             }
             auto& slot     = _creatures[_creatureUsed++];
@@ -575,12 +825,20 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             slot.pose      = c.pose;
             slot.poseStart = c.poseStart;
             slot.alpha     = c.alpha / 255.f;
-            auto* n        = slot.node;
-            n->setVisible(true);
-            n->setLocalZOrder(_z++);
+            slot.w         = c.w;
+            slot.h         = c.h;
+            // animateCreatures() shows either the baked frame (sprite) or the live DrawNode
+            const int z          = _z++;
+            const float rotation = 90.f * (c.facing & 3);  // drawn looking up, rotation is clockwise
+            const Vec2 pos(c.x + c.w * 0.5f, kH - c.y - c.h * 0.5f);
+            auto* n = slot.node;
+            n->setLocalZOrder(z);
             n->setScale(c.w / spidershape::kSize, c.h / spidershape::kSize);
-            n->setRotation(90.f * (c.facing & 3));  // drawn looking up, rotation is clockwise
-            n->setPosition(Vec2(c.x + c.w * 0.5f, kH - c.y - c.h * 0.5f));
+            n->setRotation(rotation);
+            n->setPosition(pos);
+            slot.sprite->setLocalZOrder(z);
+            slot.sprite->setRotation(rotation);
+            slot.sprite->setPosition(pos);
             break;
         }
         case pb::Cmd::Web:
@@ -591,7 +849,9 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             {
                 WebSlot slot;
                 slot.node = webshape::create();
+                slot.node->setVisible(false);
                 _layer->addChild(slot.node);
+                slot.sprite = createBakedSprite(_layer);
                 _webs.push_back(slot);
             }
             auto& slot  = _webs[_webUsed++];
@@ -600,12 +860,17 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             slot.tilesW = c.sw;
             slot.tilesH = c.sh;
             slot.alpha  = c.alpha / 255.f;
-            auto* n     = slot.node;
-            n->setVisible(true);
-            n->setLocalZOrder(_z++);
-            // drawn in tile units (32 per tile) with its origin bottom left
-            n->setScale(c.w / (c.sw * webshape::kTile), c.h / (c.sh * webshape::kTile));
-            n->setPosition(Vec2(c.x, kH - c.y - c.h));
+            slot.sx     = c.w / (c.sw * webshape::kTile);
+            slot.sy     = c.h / (c.sh * webshape::kTile);
+            // drawn in tile units (32 per tile) with its origin bottom left; animateWebs() shows sprite or DrawNode
+            const int z = _z++;
+            const Vec2 pos(c.x, kH - c.y - c.h);
+            auto* n = slot.node;
+            n->setLocalZOrder(z);
+            n->setScale(slot.sx, slot.sy);
+            n->setPosition(pos);
+            slot.sprite->setLocalZOrder(z);
+            slot.sprite->setPosition(pos);
             break;
         }
         case pb::Cmd::Text:
@@ -625,11 +890,13 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
     {
         _creatures[i].node->setVisible(false);
         _creatures[i].node->clear();
+        _creatures[i].sprite->setVisible(false);
     }
     for (size_t i = _webUsed; i < _webs.size(); ++i)
     {
         _webs[i].node->setVisible(false);
         _webs[i].node->clear();
+        _webs[i].sprite->setVisible(false);
     }
     for (int f = 0; f < pb::FONT_COUNT; ++f)
         for (size_t i = _labelUsed[f]; i < _labels[f].size(); ++i)
@@ -711,10 +978,13 @@ void MainScene::update(float)
                 _musicId = AudioEngine::play2d(path, true, 0.4f);
         }
     }
+    updateBakeScale();
+    _baked.beginFrame();
     if (auto clear = plat.takeFrame(_frame))
         present(_frame, *clear);
     animateWebs();       // breeze + dew, also while the game thread waits for input
     animateCreatures();  // runs every frame, also while the game thread waits for input
+    refreshShapes();     // body outline: baked sprite as soon as it is ready
     if (_listMenu)
         _listMenu->sync();
     syncTextInput();

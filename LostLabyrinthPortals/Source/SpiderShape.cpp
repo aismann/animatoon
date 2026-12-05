@@ -81,10 +81,10 @@ void idleAnim(Anim& a, float t)
 {
     a.gaitPhase = t * 2.f * kPi / 2.4f;
     a.gaitAmp   = 0.06f;
-    a.breathe   = 0.035f * std::sin(t * 2.f * kPi / 1.7f);
-    a.palp      = std::sin(t * 2.f * kPi / 0.9f) * (std::sin(t * 1.3f) > 0.4f ? 1.f : 0.25f);
+    a.breathe   = 0.035f * std::sin(t * 2.f * kPi / 1.8f);
+    a.palp      = std::sin(t * 2.f * kPi / 0.9f) * (std::sin(t * 2.f * kPi / 3.6f) > 0.4f ? 1.f : 0.25f);
     // every few seconds a short leg twitch
-    const float c = std::fmod(t, 3.1f);
+    const float c = std::fmod(t, 3.6f);
     if (c < 0.25f)
         a.gaitAmp += 0.12f * std::sin(c / 0.25f * kPi);
 }
@@ -96,7 +96,7 @@ Anim animate(pb::CreaturePose pose, float t, float alpha)
     switch (pose)
     {
     case pb::CREATURE_RUN:
-        a.gaitPhase = t * 2.f * kPi / 0.27f;
+        a.gaitPhase = t * 2.f * kPi / spidershape::kLoopRun;
         a.gaitAmp   = 0.32f;
         a.breathe   = 0.05f * std::sin(2.f * a.gaitPhase);
         a.lunge     = 0.5f * std::sin(2.f * a.gaitPhase);

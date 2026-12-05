@@ -20,4 +20,8 @@ void draw(ax::DrawNode* d, int variant, pb::CreaturePose pose, float t, float al
 
 constexpr float kPoseFight = 0.6f;
 constexpr float kPoseDead  = 2.4f;
+// The looping poses repeat exactly after these many seconds (all idle timings divide kLoopIdle), so
+// MainScene can bake a fixed set of frames once (DrawNodeToSprite) and replay them as sprites.
+constexpr float kLoopIdle = 11.2f;
+constexpr float kLoopRun  = 0.25f;
 }  // namespace antlionshape

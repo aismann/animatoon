@@ -65,12 +65,12 @@ struct Anim
 
 void idleAnim(Anim& a, float t)
 {
-    a.gaitPhase = t * 2.f * kPi / 2.6f;
+    a.gaitPhase = t * 2.f * kPi / 2.7f;
     a.gaitAmp   = 0.05f;
     a.breathe   = 0.03f * std::sin(t * 2.f * kPi / 1.8f);
-    a.tailBend  = 0.55f + 0.05f * std::sin(t * 2.f * kPi / 2.1f);
-    a.tailSway  = 1.2f * std::sin(t * 2.f * kPi / 3.3f);
-    const float c = std::fmod(t, 1.9f);  // claws: open slowly, snap shut
+    a.tailBend  = 0.55f + 0.05f * std::sin(t * 2.f * kPi / 2.16f);
+    a.tailSway  = 1.2f * std::sin(t * 2.f * kPi / 3.6f);
+    const float c = std::fmod(t, 2.16f);  // claws: open slowly, snap shut
     a.pinch       = c < 1.6f ? 0.1f + 0.6f * ease(c / 1.6f) : 0.7f * (1.f - ease((c - 1.6f) / 0.1f));
 }
 
@@ -81,7 +81,7 @@ Anim animate(pb::CreaturePose pose, float t, float alpha)
     switch (pose)
     {
     case pb::CREATURE_RUN:
-        a.gaitPhase = t * 2.f * kPi / 0.26f;
+        a.gaitPhase = t * 2.f * kPi / scorpionshape::kLoopRun;
         a.gaitAmp   = 0.30f;
         a.breathe   = 0.03f * std::sin(2.f * a.gaitPhase);
         a.tailBend  = 0.52f + 0.04f * std::sin(2.f * a.gaitPhase);
