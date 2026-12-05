@@ -142,7 +142,10 @@ int creature_kind(int monster_type)
         return pb::CREATURE_ANTLION;
     if (mt.tile == 23 || name.find("scorpion") != std::string::npos)  // Black Scorpion
         return pb::CREATURE_SCORPION;
-    if (mt.tile == 2 || mt.tile == 10 || mt.tile == 31 || mt.tile == 32 || cls.find("spider") != std::string::npos)
+    // class "drawnode" marks a monster type explicitly as DrawNode monster (e.g. type 71, the animated giant
+    // spider); type 4 "Giant Spider" (tile 2) stays the sprite from monster.png
+    if (mt.tile == 10 || mt.tile == 31 || mt.tile == 32 ||
+        (cls.find("spider") != std::string::npos && cls.find("drawnode") != std::string::npos))
         return pb::CREATURE_SPIDER;
     return -1;
 }

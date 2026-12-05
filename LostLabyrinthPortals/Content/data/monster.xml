@@ -219,4 +219,8 @@
 	<monster id="70" name="Ant Lion" tile="67" attack="70" defense="20" strength="5" hitpoints="12" armor="1" level="3" speed="2" class="antlion|insect|animal">
 		<name language="Deutsch">Ameisenlöwe</name>
 	</monster>
+	<monster id="71" name="Giant Spider" tile="2" attack="50" defense="10" strength="4" hitpoints="8" armor="0" level="2" speed="4" class="spider|animal|drawnode">
+		<name language="Deutsch">Riesenspinne</name>
+		<affliction class="poison" chance="25" value="3" randomized="yes" attribute_name="Poisoned"/>
+	</monster>
 </Lost_Labyrinth_Monster>
