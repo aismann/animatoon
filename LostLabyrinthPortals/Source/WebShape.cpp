@@ -384,7 +384,7 @@ DrawNode* create()
     auto* d = DrawNode::create();
     if (!d)
         return nullptr;
-    d->setAnchorPoint(Vec2::ZERO);
+    d->setAnchorPoint(Vec2::zero);
     d->setContentSize(Vec2(kTile, kTile));
     return d;
 }
