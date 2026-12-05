@@ -1279,8 +1279,8 @@ static void dig_tunnel(map_struct& m, const dungeon_struct& d, dungeon_tunnel_st
 void create_dungeon_level(map_struct& m, const dungeon_struct& d)
 {
     std::string new_map_filename = d.map_filename + "_" + str(d.entrance_to_level) + ".xml";
-    reset_map(current_map);
-    fill_map(current_map, d.default_tile);
+    reset_map(m);  // was current_map: same thing in the game, the map editor generates into its own map
+    fill_map(m, d.default_tile);
     m.name                        = d.name + " " + message_list[MESSAGE_LEVEL] + " " + str(d.entrance_to_level);
     m.filename                    = new_map_filename;
     m.tileset.definition_filename = "tiles_standard.xml";
@@ -1559,7 +1559,11 @@ void enter_dungeon()
     {
         if (dcopy.entrance_to_level > 1)
             experience();
-        create_dungeon_level(current_map, dcopy);
+        // a level generated and saved with the map editor (Content/maps/<prefix>_<level>.xml) replaces the random one
+        if (pb::fileSize(res_path("maps/" + file_part(nf))) > 0)
+            load_map(current_map, res_path("maps/" + file_part(nf)));
+        else
+            create_dungeon_level(current_map, dcopy);
     }
     current_character.xpos         = 1;
     current_character.ypos         = 1;

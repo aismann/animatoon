@@ -628,7 +628,7 @@ void property_screen(const std::string& title, const std::function<std::vector<P
     auto& p              = P();
     std::vector<Prop> props = build();
     const int x0 = 16, y0 = 40, w = 608, row_h = 22, rows = 17;
-    int selected = 0, top = 0, last_mx = -1, last_my = -1;
+    int selected = 0, top = 0, last_mx = p.mouseX(), last_my = p.mouseY();  // a resting pointer selects nothing
     auto selectable = [&](int i) { return i >= 0 && i < (int)props.size() && props[i].kind != Prop::HEADER; };
     while (!selectable(selected) && selected < (int)props.size())
         ++selected;
@@ -1304,6 +1304,80 @@ void events_screen()
     });
 }
 
+// ---------------------------------------------------------------- auto-generated dungeon levels
+// Generates a level with the game's own dungeon generator (create_dungeon_level) into the editor. Saved as
+// Content/maps/<prefix>_<level>.xml it replaces the random level of that dungeon entrance in the game.
+dungeon_struct g_gen;
+std::string g_gen_back_map;
+int g_gen_back_x = 0, g_gen_back_y = 0;
+bool g_gen_init = false;
+
+bool generate_dungeon_screen()
+{
+    if (dungeon_struct* d = dungeon_at(g_cx, g_cy))  // selected field is a dungeon entrance: take its values
+    {
+        g_gen          = *d;
+        g_gen_back_map = file_part(g_map.filename);
+        g_gen_back_x = g_cx, g_gen_back_y = g_cy;
+        g_gen_init     = true;
+    }
+    else if (!g_gen_init)
+    {
+        g_gen              = new_dungeon(g_cx, g_cy);
+        g_gen.name         = T("Generated Dungeon", "Generierter Dungeon");
+        g_gen.map_filename = "map_generated";
+        g_gen_init         = true;
+    }
+    else if (file_part(g_map.filename).compare(0, g_gen.map_filename.size() + 1, g_gen.map_filename + "_") != 0)
+    {
+        // way back: to the selected field of the map that is open now (kept while a generated level is open,
+        // so "generate again" keeps it)
+        g_gen_back_map = file_part(g_map.filename);
+        g_gen_back_x = g_cx, g_gen_back_y = g_cy;
+    }
+    if (g_gen_back_map.empty())
+    {
+        g_gen_back_map = file_part(g_map.filename);
+        g_gen_back_x = g_cx, g_gen_back_y = g_cy;
+    }
+    bool go = false;
+    property_screen(T("Auto-generated dungeon level", "Automatisch generierter Dungeon-Level"), [&go]() {
+        std::vector<Prop> v;
+        v.push_back(header(T("Generate", "Generieren")));
+        v.push_back(paction(T("Generate level now (random, press again for another one)",
+                              "Level jetzt generieren (Zufall, nochmal = neuer Level)"),
+                            [&go]() { go = true; }, true));
+        v.push_back(header(T("Dungeon values (as in a <dungeon> entry)", "Dungeon-Werte (wie im <dungeon>-Eintrag)")));
+        v.push_back(pint(T("Level to generate (entrance_to_level)", "Welcher Level (entrance_to_level)"),
+                         &g_gen.entrance_to_level));
+        dungeon_props(v, g_gen);
+        v.push_back(header(T("Way back (portal on the start field)", "Rückweg (Portal auf dem Startfeld)")));
+        v.push_back(pstr(T("Back to map", "Zurück zur Karte"), &g_gen_back_map));
+        v.push_back(pint(T("Back to x", "Zurück nach x"), &g_gen_back_x));
+        v.push_back(pint(T("Back to y", "Zurück nach y"), &g_gen_back_y));
+        return v;
+    });
+    if (!go)
+        return false;
+    g_gen.dimension_x       = imax(5, imin(MAP_DIMENSION_X - 2, g_gen.dimension_x));
+    g_gen.dimension_y       = imax(5, imin(MAP_DIMENSION_Y - 2, g_gen.dimension_y));
+    g_gen.entrance_to_level = imax(1, g_gen.entrance_to_level);
+    if (g_gen.map_filename.empty())
+        g_gen.map_filename = "map_generated";
+    // the generator puts the way back where the character stands; current_character is reloaded when leaving
+    current_character.map_filename = g_gen_back_map;
+    current_character.xpos         = g_gen_back_x;
+    current_character.ypos         = g_gen_back_y;
+    create_dungeon_level(g_map, g_gen);
+    g_loaded = true;
+    g_dirty  = true;
+    reset_view();
+    g_cx = g_cy = 1;
+    status(T("Generated ", "Generiert: ") + g_map.filename +
+           T(" - save it to use this level instead of a random one", " - speichern = dieser Level statt Zufall"));
+    return true;
+}
+
 // ================================================================ tools on the map
 void apply_tool(int x, int y, bool first)
 {
@@ -1396,7 +1470,7 @@ void apply_tool(int x, int y, bool first)
 // ================================================================ main screen
 constexpr int VIEW = 13;          // fields shown in each direction
 constexpr int PX   = 420;         // right panel
-constexpr int PAL_Y = 138, PAL_COLS = 6, PAL_ROWS = 8, PAL_CELL = 34;
+constexpr int PAL_Y = 162, PAL_COLS = 6, PAL_ROWS = 7, PAL_CELL = 34;
 
 struct Btn
 {
@@ -1405,6 +1479,7 @@ struct Btn
 const Btn B_LOAD{PX, 4, 51, 22}, B_SAVE{PX + 54, 4, 51, 22}, B_TEST{PX + 108, 4, 51, 22}, B_EXIT{PX + 162, 4, 54, 22};
 const Btn B_UNDO{PX, 110, 51, 22}, B_GRID{PX + 54, 110, 51, 22}, B_MAP{PX + 108, 110, 51, 22},
     B_EVENTS{PX + 162, 110, 54, 22};
+const Btn B_GEN{PX, 135, 216, 22};
 const Btn B_UP{PX, PAL_Y + PAL_ROWS * PAL_CELL + 2, 106, 20}, B_DOWN{PX + 110, PAL_Y + PAL_ROWS * PAL_CELL + 2, 106, 20};
 Btn tool_btn(int t)
 {
@@ -1558,6 +1633,7 @@ void draw_editor(int hx, int hy, int pal_hover)
     button(B_EVENTS.x, B_EVENTS.y, B_EVENTS.w, B_EVENTS.h, T("Events", "Ereign."));
     button(B_GRID.x, B_GRID.y, B_GRID.w, B_GRID.h, T("Grid", "Raster"), g_grid);
     button(B_MAP.x, B_MAP.y, B_MAP.w, B_MAP.h, T("Map", "Karte"));
+    button(B_GEN.x, B_GEN.y, B_GEN.w, B_GEN.h, T("Auto-generated dungeon (D)", "Dungeon automatisch generieren (D)"));
 
     int kind = palette_kind();
     if (kind >= 0)
@@ -1804,7 +1880,8 @@ bool level_editor(bool resume)
             A_EXIT,
             A_UNDO,
             A_MAP,
-            A_EVENTS
+            A_EVENTS,
+            A_GEN
         };
         int action = A_NONE;
 
@@ -1826,6 +1903,8 @@ bool level_editor(bool resume)
                 action = A_MAP;
             else if (hitb(mx, my, B_EVENTS))
                 action = A_EVENTS;
+            else if (hitb(mx, my, B_GEN))
+                action = A_GEN;
             else if (kind >= 0 && hitb(mx, my, B_UP))
                 scroll_palette(-(PAL_ROWS - 1));
             else if (kind >= 0 && hitb(mx, my, B_DOWN))
@@ -1937,6 +2016,8 @@ bool level_editor(bool resume)
                 action = A_MAP, key_lock = true, key_time = now;
             if (p.keyPushed(KEY('E')))
                 action = A_EVENTS, key_lock = true, key_time = now;
+            if (p.keyPushed(KEY('D')))
+                action = A_GEN, key_lock = true, key_time = now;
             if (p.keyPushed(KEY('G')))
                 g_grid = !g_grid, key_lock = true, key_time = now;
             if (p.keyPushed(pb::K_RETURN) && in_map_(g_cx, g_cy))
@@ -1979,6 +2060,10 @@ bool level_editor(bool resume)
             break;
         case A_EVENTS:
             events_screen();
+            break;
+        case A_GEN:
+            if (maybe_save())
+                generate_dungeon_screen();
             break;
         case A_TEST:
             if (prepare_test())
