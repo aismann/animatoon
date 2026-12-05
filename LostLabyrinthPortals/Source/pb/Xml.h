@@ -1,5 +1,5 @@
-// Minimal DOM-style XML reader/writer, enough to replace PureBasic's XML library
-// for the game's data files (elements, attributes, text, comments, prolog).
+// Small DOM-style XML reader/writer used by the game (replaces PureBasic's XML library).
+// Parsing is done by pugixml (bundled with Axmol in 3rdparty/pugixml), writing by Xml.cpp.
 #pragma once
 
 #include <memory>

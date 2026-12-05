@@ -1,5 +1,5 @@
 # Lost Labyrinth: Portals - builds and runs the tests of the engine-free code (Source/game, Source/pb)
-# with Clang 18 + libc++ (same compiler/library as Android NDK r27) and GCC.
+# with Clang 18 + libc++ (same compiler/library as Android NDK r27) and GCC. Axmol's pugixml is compiled in.
 name: Lost Labyrinth tests
 
 on:
@@ -32,12 +32,19 @@ jobs:
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
+      # only Axmol's bundled pugixml is needed (the game parses XML with it); pinned to an Axmol 3.0 dev commit
+      - uses: actions/checkout@v4
+        with:
+          repository: axmolengine/axmol
+          ref: 65f2ff35e5725694a9b5b575970fbe05cd29eee4
+          path: axmol
+          sparse-checkout: 3rdparty/pugixml
       - name: Install compiler
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
       - name: Configure
         run: >
           cmake -S LostLabyrinthPortals/tests -B build-tests
-          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}" -DLL_WERROR=ON
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} "-DCMAKE_CXX_FLAGS=${{ matrix.flags }}" -DLL_WERROR=ON -DAX_ROOT=${{ github.workspace }}/axmol
       - name: Build
         run: cmake --build build-tests -j4
       - name: Run

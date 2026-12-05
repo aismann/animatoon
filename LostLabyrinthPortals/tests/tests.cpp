@@ -157,7 +157,32 @@ TEST(xml_parse_serialize)
     // U+1F600 is 4 bytes in UTF-8
     CHECK(d.serialize().find("\xF0\x9F\x98\x80") != std::string::npos);
     pb::XmlDoc bad;
-    CHECK(!bad.parse("<a><b></a>") || bad.root);  // must not crash on broken input
+    CHECK(!bad.parse("<a><b></a>"));  // mismatched closing tag is an error (pugixml)
+    CHECK(!bad.root && bad.error.find("line 1") != std::string::npos);
+    CHECK(!bad.parse("<a>\n<b x=1/></a>") && bad.error.find("line 2") != std::string::npos);
+    CHECK(!bad.parse(""));
+}
+
+TEST(xml_encodings)
+{
+    // ISO-8859-1 (data/*.xml) and windows-1252 are converted to UTF-8
+    for (const char* enc : {"ISO-8859-1", "windows-1252"})
+    {
+        pb::XmlDoc d;
+        CHECK(d.parse(std::string("<?xml version=\"1.0\" encoding=\"") + enc + "\"?><r t=\"\xE4\">\xFC<![CDATA[<x>]]></r>"));
+        if (!d.root)
+            continue;
+        CHECK(d.root->attrOr("t") == "\xC3\xA4");
+        CHECK(d.root->text == "\xC3\xBC<x>");
+    }
+    // UTF-8 with BOM, comments, whitespace text between children kept like before
+    pb::XmlDoc u;
+    CHECK(u.parse("\xEF\xBB\xBF<?xml version=\"1.0\" encoding=\"UTF-8\"?><!-- c --><r>a <c/> b</r>"));
+    if (u.root)
+    {
+        CHECK(u.root->name == "r" && u.root->children.size() == 1);
+        CHECK(u.root->text == "a  b");
+    }
 }
 
 // ---------------------------------------------------------------- game data

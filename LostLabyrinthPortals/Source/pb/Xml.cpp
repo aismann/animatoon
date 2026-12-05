@@ -2,10 +2,12 @@
 
 #include "pb/Platform.h"
 
+#include "pugixml/pugixml.hpp"
+
+#include <algorithm>
 #include <cctype>
-#include <charconv>
-#include <cstdint>
 #include <cstdlib>
+#include <format>
 #include <string_view>
 
 namespace pb
@@ -14,215 +16,31 @@ namespace pb
 namespace
 {
 
-// UTF-8 encode one code point (1..4 bytes)
-void appendUtf8(std::string& out, uint32_t cp)
+// pugixml returns const char* (upstream) or string_view (Axmol's fork); std::string takes both
+template <class S>
+std::string toString(const S& s)
 {
-    auto put = [&](uint32_t b) { out += static_cast<char>(b); };
-    if (cp < 0x80)
-        put(cp);
-    else if (cp < 0x800)
-        put(0xC0 | cp >> 6), put(0x80 | (cp & 0x3F));
-    else if (cp < 0x10000)
-        put(0xE0 | cp >> 12), put(0x80 | (cp >> 6 & 0x3F)), put(0x80 | (cp & 0x3F));
-    else
-        put(0xF0 | cp >> 18), put(0x80 | (cp >> 12 & 0x3F)), put(0x80 | (cp >> 6 & 0x3F)), put(0x80 | (cp & 0x3F));
+    return std::string(s);
 }
-struct Parser
+
+// copy one pugixml element into our DOM. Text is all direct character data (PCDATA and CDATA)
+// concatenated, exactly like the old hand-written parser did.
+void copyElement(const pugi::xml_node& src, XmlNode& dst)
 {
-    const std::string& s;
-    size_t p = 0;
-    std::string err;
-
-    explicit Parser(const std::string& src) : s(src) {}
-
-    bool eof() const { return p >= s.size(); }
-    void ws()
+    dst.name = toString(src.name());
+    for (auto a : src.attributes())
+        dst.attrs.emplace_back(toString(a.name()), toString(a.value()));
+    for (auto c : src.children())
     {
-        while (!eof() && std::isspace((unsigned char)s[p]))
-            ++p;
-    }
-    bool startsWith(const char* t) const { return s.compare(p, std::char_traits<char>::length(t), t) == 0; }
-
-    static std::string unescape(const std::string& in)
-    {
-        std::string out;
-        out.reserve(in.size());
-        for (size_t i = 0; i < in.size(); ++i)
+        switch (c.type())
         {
-            if (in[i] != '&')
-            {
-                out += in[i];
-                continue;
-            }
-            size_t e = in.find(';', i);
-            if (e == std::string::npos)
-            {
-                out += in[i];
-                continue;
-            }
-            std::string ent = in.substr(i + 1, e - i - 1);
-            if (ent == "amp")
-                out += '&';
-            else if (ent == "lt")
-                out += '<';
-            else if (ent == "gt")
-                out += '>';
-            else if (ent == "quot")
-                out += '"';
-            else if (ent == "apos")
-                out += '\'';
-            else if (!ent.empty() && ent[0] == '#')
-            {
-                const bool hex          = ent.size() > 1 && (ent[1] == 'x' || ent[1] == 'X');
-                const std::string_view digits = std::string_view{ent}.substr(hex ? 2 : 1);
-                uint32_t cp                   = 0;
-                std::from_chars(digits.data(), digits.data() + digits.size(), cp, hex ? 16 : 10);
-                appendUtf8(out, cp);
-            }
-            else
-            {
-                out += in.substr(i, e - i + 1);
-            }
-            i = e;
-        }
-        return out;
-    }
-
-    void skipMisc()
-    {
-        for (;;)
-        {
-            ws();
-            if (startsWith("<?"))
-            {
-                size_t e = s.find("?>", p);
-                p = e == std::string::npos ? s.size() : e + 2;
-            }
-            else if (startsWith("<!--"))
-            {
-                size_t e = s.find("-->", p);
-                p = e == std::string::npos ? s.size() : e + 3;
-            }
-            else if (startsWith("<!"))
-            {
-                size_t e = s.find('>', p);
-                p = e == std::string::npos ? s.size() : e + 1;
-            }
-            else
-                break;
+        case pugi::node_pcdata:
+        case pugi::node_cdata: dst.text += toString(c.value()); break;
+        case pugi::node_element: copyElement(c, *dst.add(toString(c.name()))); break;
+        default: break;  // comments, processing instructions
         }
     }
-
-    std::string readName()
-    {
-        size_t b = p;
-        while (!eof() && !std::isspace((unsigned char)s[p]) && s[p] != '>' && s[p] != '/' && s[p] != '=')
-            ++p;
-        return s.substr(b, p - b);
-    }
-
-    std::unique_ptr<XmlNode> element()
-    {
-        if (eof() || s[p] != '<')
-        {
-            err = "expected '<'";
-            return nullptr;
-        }
-        ++p;
-        auto n = std::make_unique<XmlNode>();
-        n->name = readName();
-        for (;;)
-        {
-            ws();
-            if (eof())
-            {
-                err = "unexpected end inside tag <" + n->name + ">";
-                return nullptr;
-            }
-            if (s[p] == '/')
-            {
-                ++p;
-                if (!eof() && s[p] == '>')
-                    ++p;
-                return n;
-            }
-            if (s[p] == '>')
-            {
-                ++p;
-                break;
-            }
-            std::string an = readName();
-            if (an.empty())
-            {
-                err = "bad attribute in <" + n->name + ">";
-                return nullptr;
-            }
-            ws();
-            std::string av;
-            if (!eof() && s[p] == '=')
-            {
-                ++p;
-                ws();
-                if (!eof() && (s[p] == '"' || s[p] == '\''))
-                {
-                    char q = s[p++];
-                    size_t e = s.find(q, p);
-                    if (e == std::string::npos)
-                    {
-                        err = "unterminated attribute value";
-                        return nullptr;
-                    }
-                    av = unescape(s.substr(p, e - p));
-                    p = e + 1;
-                }
-            }
-            n->attrs.emplace_back(an, av);
-        }
-        // content
-        for (;;)
-        {
-            if (eof())
-            {
-                err = "missing closing tag for <" + n->name + ">";
-                return nullptr;
-            }
-            if (startsWith("</"))
-            {
-                size_t e = s.find('>', p);
-                p = e == std::string::npos ? s.size() : e + 1;
-                return n;
-            }
-            if (startsWith("<!--"))
-            {
-                size_t e = s.find("-->", p);
-                p = e == std::string::npos ? s.size() : e + 3;
-                continue;
-            }
-            if (startsWith("<![CDATA["))
-            {
-                size_t e = s.find("]]>", p);
-                if (e == std::string::npos)
-                    e = s.size();
-                n->text += s.substr(p + 9, e - p - 9);
-                p = e + 3;
-                continue;
-            }
-            if (s[p] == '<')
-            {
-                auto c = element();
-                if (!c)
-                    return nullptr;
-                n->children.push_back(std::move(c));
-                continue;
-            }
-            size_t e = s.find('<', p);
-            if (e == std::string::npos)
-                e = s.size();
-            n->text += unescape(s.substr(p, e - p));
-            p = e;
-        }
-    }
-};
+}
 
 std::string escape(const std::string& in, bool attr)
 {
@@ -274,37 +92,32 @@ void writeNode(std::string& out, const XmlNode& n, int depth)
 
 bool XmlDoc::parse(const std::string& source)
 {
-    // the original data files are ISO-8859-1; transcode to UTF-8 so Axmol can render them
-    std::string converted;
-    const std::string* srcp = &source;
+    root.reset();
+    error.clear();
+    // pugixml detects UTF-8/16/32 and ISO-8859-1 (from the <?xml encoding=...?> declaration) by itself and
+    // converts everything to UTF-8 so Axmol can render it. windows-1252 is not known to pugixml; the game's
+    // files only use the Latin-1 part of it, so read those as Latin-1.
+    auto encoding = pugi::encoding_auto;
+    if (lcase(source.substr(0, 200)).find("windows-1252") != std::string::npos)
+        encoding = pugi::encoding_latin1;
+    // parse_ws_pcdata keeps whitespace-only text, so XmlNode::text stays the same as before
+    pugi::xml_document doc;
+    const auto result = doc.load_buffer(source.data(), source.size(), pugi::parse_default | pugi::parse_ws_pcdata, encoding);
+    if (!result)
     {
-        std::string head = lcase(source.substr(0, 200));
-        if (head.find("iso-8859-1") != std::string::npos || head.find("windows-1252") != std::string::npos)
-        {
-            converted.reserve(source.size() + source.size() / 16);
-            for (unsigned char c : source)
-            {
-                if (c < 0x80)
-                    converted += (char)c;
-                else
-                {
-                    converted += (char)(0xC0 | (c >> 6));
-                    converted += (char)(0x80 | (c & 0x3F));
-                }
-            }
-            srcp = &converted;
-        }
+        const auto upto = std::string_view{source}.substr(0, std::min<size_t>((size_t)result.offset, source.size()));
+        error = std::format("{} (line {}, byte {})", result.description(), std::ranges::count(upto, '\n') + 1, result.offset);
+        return false;
     }
-    const std::string& src = *srcp;
-    Parser ps(src);
-    // skip UTF-8 BOM
-    if (src.size() >= 3 && (unsigned char)src[0] == 0xEF && (unsigned char)src[1] == 0xBB && (unsigned char)src[2] == 0xBF)
-        ps.p = 3;
-    ps.skipMisc();
-    root = ps.element();
-    if (!root)
-        error = ps.err.empty() ? "no root element" : ps.err;
-    return root != nullptr;
+    const auto element = doc.document_element();
+    if (!element)
+    {
+        error = "no root element";
+        return false;
+    }
+    root = std::make_unique<XmlNode>();
+    copyElement(element, *root);
+    return true;
 }
 
 bool XmlDoc::load(const std::string& path)
