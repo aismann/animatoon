@@ -1031,6 +1031,8 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
                     range(v, w.height, w.height_max);
                 else if (k == "seed")
                     w.seed = (int)(val(v));
+                else if (k == "anchor")
+                    web_anchor_from_name(v, w);
                 else if (k == "style")
                     w.style = web_style_from_name(v);
                 else if (k == "random")
@@ -1053,6 +1055,8 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
             }
             if (w.xpos < 0 || w.ypos < 0)
                 w.random = 1;
+            if (w.random && !n->attr("anchor"))
+                w.anchor_random = 1;  // random webs: the 9 points on the field at random too
             map_web.push_back(w);
         }
         else if (n->name == "dungeon")
@@ -1143,6 +1147,7 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
                     w.height_max = dh == std::string::npos ? 0 : (int)val(hv.substr(dh + 1));
                     w.style      = web_style_from_name(c->attrOr("style"));
                     w.seed       = (int)val(c->attrOr("seed", "0"));
+                    web_anchor_from_name(c->attrOr("anchor", w.random ? "random" : "center"), w);
                     if (c->attr("x") && c->attr("y") && c->attrOr("random") != "yes")
                     {
                         w.random = 0;
@@ -1179,6 +1184,32 @@ int web_style_from_name(const std::string& s)
         return 2;
     return -1;
 }
+// the 9 points of a field the middle of a web can sit on
+static const char* const kWebAnchors[3][3] = {{"top_left", "top", "top_right"},
+                                               {"left", "center", "right"},
+                                               {"bottom_left", "bottom", "bottom_right"}};
+std::string web_anchor_name(const map_web_struct& w)
+{
+    if (w.anchor_random)
+        return "random";
+    return kWebAnchors[imax(-1, imin(1, w.anchor_y)) + 1][imax(-1, imin(1, w.anchor_x)) + 1];
+}
+void web_anchor_from_name(const std::string& s, map_web_struct& w)
+{
+    std::string v = pb::lcase(pb::trim(s));
+    for (auto& ch : v)
+        if (ch == '-' || ch == ' ')
+            ch = '_';
+    if (v == "middle" || v == "centre")
+        v = "center";
+    w.anchor_random = v == "random";
+    w.anchor_x = w.anchor_y = 0;
+    for (int y = 0; y < 3; ++y)
+        for (int x = 0; x < 3; ++x)
+            if (v == kWebAnchors[y][x])
+                w.anchor_x = x - 1, w.anchor_y = y - 1;
+}
+
 uint32_t new_web_seed()
 {
     return (uint32_t)(1 + rnd(30000)) * 7919u + (uint32_t)rnd(7918);
@@ -1244,6 +1275,12 @@ void place_random_webs(map_struct& m)
         map_web_struct& w = *it;
         if (w.seed == 0)
             w.seed = (int)(new_web_seed() & 0x7fffffff);
+        if (w.anchor_random)
+        {
+            w.anchor_x      = rnd(2) - 1;
+            w.anchor_y      = rnd(2) - 1;
+            w.anchor_random = 0;
+        }
         if (!w.random)
         {
             ++it;
@@ -1295,7 +1332,7 @@ void place_random_webs(map_struct& m)
             continue;
         }
         const Spot& s = good[(size_t)rnd((int)good.size() - 1)];
-        w.xpos = s.x + w.width / 2, w.ypos = s.y + w.height / 2, w.random = 0;
+        w.xpos = s.x - w.left_off(), w.ypos = s.y - w.top_off(), w.random = 0;
         ++it;
     }
 }
@@ -1408,6 +1445,7 @@ void save_map(map_struct& m, const std::string& path)
         n->set("style", web_style_name(w.style));
         if (w.seed != 0)
             n->set("seed", str(w.seed));
+        n->set("anchor", web_anchor_name(w));
         if (w.random && w.area_x1 >= 0)
             n->set("area", str(w.area_x1) + "," + str(w.area_y1) + "," + str(w.area_x2) + "," + str(w.area_y2));
     }

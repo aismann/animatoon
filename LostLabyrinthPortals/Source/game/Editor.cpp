@@ -87,6 +87,7 @@ int g_vx = -1, g_vy = -1;   // map field in the top left corner of the view
 int g_cx = 6, g_cy = 6;     // selected field (yellow frame), test games start here
 bool g_grid = false;
 int g_web_w = 2, g_web_h = 2, g_web_style = -1;  // size / style of new webs (web tool)
+int g_web_ax = 0, g_web_ay = 0;                  // point of the clicked field the middle of new webs sits on
 
 enum Tool
 {
@@ -1415,12 +1416,48 @@ void clamp_web(map_web_struct& w)
         w.width_max = imax(w.width, imin(8, w.width_max));
     if (w.height_max)
         w.height_max = imax(w.height, imin(8, w.height_max));
+    w.anchor_x = imax(-1, imin(1, w.anchor_x));
+    w.anchor_y = imax(-1, imin(1, w.anchor_y));
     if (!w.random)
     {
-        // x / y is the middle field (hub): keep all covered fields on the map
-        w.xpos = imax(w.width / 2, imin(MAP_DIMENSION_X - 1 - w.width / 2, w.xpos));
-        w.ypos = imax(w.height / 2, imin(MAP_DIMENSION_Y - 1 - w.height / 2, w.ypos));
+        // x / y is the field of the middle (hub): keep all touched fields on the map
+        w.xpos = imax(-w.left_off(), imin(MAP_DIMENSION_X - w.span_w() - w.left_off(), w.xpos));
+        w.ypos = imax(-w.top_off(), imin(MAP_DIMENSION_Y - w.span_h() - w.top_off(), w.ypos));
     }
+}
+
+// the 9 points of the field the middle of a web can sit on
+std::string anchor_text(int ax, int ay)
+{
+    static const char* const en[3][3] = {{"top left", "top", "top right"},
+                                         {"left", "centre", "right"},
+                                         {"bottom left", "bottom", "bottom right"}};
+    static const char* const de[3][3] = {{"oben links", "oben", "oben rechts"},
+                                         {"links", "Mitte", "rechts"},
+                                         {"unten links", "unten", "unten rechts"}};
+    return T(en[ay + 1][ax + 1], de[ay + 1][ax + 1]);
+}
+// header + one line per point (the current one marked), optional "random" for random webs
+void add_anchor_props(std::vector<Prop>& v, int& ax, int& ay, int* random, std::function<void()> fix)
+{
+    v.push_back(header(T("Middle of the web on the field (9 points)", "Mitte des Netzes auf der Kachel (9 Punkte)")));
+    int* pax = &ax;
+    int* pay = &ay;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x)
+        {
+            bool on = (!random || !*random) && ax == x && ay == y;
+            v.push_back(paction((on ? "> " : "   ") + anchor_text(x, y), [pax, pay, random, x, y, fix]() {
+                *pax = x, *pay = y;
+                if (random)
+                    *random = 0;
+                if (fix)
+                    fix();
+            }));
+        }
+    if (random)
+        v.push_back(paction(std::string(*random ? "> " : "   ") + T("random (picked by the game)", "zufällig (wählt das Spiel)"),
+                            [random]() { *random = 1; }));
 }
 
 // all values of one web (fixed or random)
@@ -1454,6 +1491,8 @@ void web_screen(map_web_struct* w)
         }
         v.push_back(paction(T("Style: ", "Stil: ") + web_style_text(w->style),
                             [w]() { w->style = next_web_style(w->style); }));
+        add_anchor_props(v, w->anchor_x, w->anchor_y, &w->anchor_random, fix);
+        v.push_back(header(T("Shape", "Form")));
         v.push_back(pint(T("Seed (shape, 0 = random in the game)", "Seed (Form, 0 = zufällig im Spiel)"), &w->seed));
         v.push_back(paction(T("New random shape", "Neue zufällige Form"),
                             [w]() { w->seed = (int)(new_web_seed() & 0x7fffffff); }));
@@ -1483,6 +1522,7 @@ void webs_screen()
         v.push_back(pint(T("Height (fields)", "Höhe (Felder)"), &g_web_h, fix));
         v.push_back(paction(T("Style: ", "Stil: ") + web_style_text(g_web_style),
                             []() { g_web_style = next_web_style(g_web_style); }));
+        add_anchor_props(v, g_web_ax, g_web_ay, nullptr, nullptr);
         v.push_back(paction(T("+ New random web (placed when the game loads the map)",
                               "+ Neues Zufallsnetz (wird beim Laden im Spiel platziert)"),
                             []() {
@@ -1523,7 +1563,16 @@ void webs_screen()
 }
 
 // web tool: click on a web edits it, elsewhere a new web (size / style from webs_screen) starts at the field
-void web_click(int x, int y)
+// which of the 9 points of field (x, y) the view position (mx, my) is nearest to: -1 / 0 / 1 per axis
+void anchor_under(int mx, int my, int x, int y, int& ax, int& ay)
+{
+    int fx = mx - (x - g_vx) * 32, fy = my - (y - g_vy) * 32;
+    ax     = imax(-1, imin(1, (fx * 3) / 32 - 1));
+    ay     = imax(-1, imin(1, (fy * 3) / 32 - 1));
+}
+
+// web tool: a click on a web edits it, elsewhere a new web gets its middle on the clicked point of the field
+void web_click(int x, int y, int mx, int my)
 {
     push_undo();
     if (map_web_struct* w = web_at_(x, y))
@@ -1531,8 +1580,10 @@ void web_click(int x, int y)
         web_screen(w);
         return;
     }
+    anchor_under(mx, my, x, y, g_web_ax, g_web_ay);
     map_web_struct w;
     w.xpos = x, w.ypos = y, w.width = g_web_w, w.height = g_web_h, w.style = g_web_style;
+    w.anchor_x = g_web_ax, w.anchor_y = g_web_ay;
     w.seed = (int)(new_web_seed() & 0x7fffffff);
     clamp_web(w);
     map_web.push_back(w);
@@ -1736,7 +1787,18 @@ void draw_editor(int hx, int hy, int pal_hover)
         frame_rect(px + 1, py + 1, 30, 30, kYellow);
     }
     if (in_map_(hx, hy))
+    {
         frame_rect((hx - g_vx) * 32.f, (hy - g_vy) * 32.f, 32, 32, 0xffffff);
+        if (g_tool == TOOL_WEB && !web_at_(hx, hy))
+        {
+            // the point of the field the middle of the new web would sit on
+            int ax, ay;
+            anchor_under(p.mouseX(), p.mouseY(), hx, hy, ax, ay);
+            float px = (hx - g_vx) * 32.f + 16 + ax * 16, py = (hy - g_vy) * 32.f + 16 + ay * 16;
+            p.box(px - 3, py - 3, 6, 6, rgb(0, 0, 0));
+            p.box(px - 2, py - 2, 4, 4, kYellow);
+        }
+    }
 
     // ---- status lines under the map
     p.box(0, 416, 416, 64, 0);
@@ -1876,11 +1938,10 @@ void draw_editor(int hx, int hy, int pal_hover)
                      "Karte ziehen, um die Ansicht zu verschieben. Pfeiltasten und Mausrad scrollen auch.");
             break;
         case TOOL_WEB:
-            help = T("Click a field: a spider web is spun from the centre of that field (it is the middle of the "
-                     "web). Click a web to edit it (size, style, shape, delete). Random webs are placed by the game.",
-                     "Feld anklicken: das Spinnennetz wird vom Mittelpunkt dieses Felds aus gesponnen (es ist die "
-                     "Mitte des Netzes). Netz anklicken: bearbeiten (Größe, Stil, Form, löschen). Zufallsnetze "
-                     "platziert das Spiel.");
+            help = T("Click on one of the 9 points of a field (centre, corner, edge, yellow dot): the middle of "
+                     "the web sits there. Click a web to edit it. Random webs are placed by the game.",
+                     "Auf einen der 9 Punkte einer Kachel klicken (Mitte, Ecke, Kante, gelber Punkt): dort sitzt "
+                     "die Mitte des Netzes. Netz anklicken: bearbeiten. Zufallsnetze platziert das Spiel.");
             break;
         }
         p.setFont(pb::FONT_DEFAULT);
@@ -1894,7 +1955,7 @@ void draw_editor(int hx, int hy, int pal_hover)
             p.setFont(pb::FONT_SMALL);
             p.text(PX, B_WEBS.y + 28,
                    shorten_text(T("New web: ", "Neues Netz: ") + str(g_web_w) + " x " + str(g_web_h) + ", " +
-                                    web_style_text(g_web_style),
+                                    anchor_text(g_web_ax, g_web_ay) + ", " + web_style_text(g_web_style),
                                 216),
                    0xffffff);
             p.text(PX, B_WEBS.y + 42,
@@ -2126,7 +2187,7 @@ bool level_editor(bool resume)
                     if (g_tool == TOOL_FIELD)
                         field_screen(hx, hy), key_lock = true;
                     else if (g_tool == TOOL_WEB)
-                        web_click(hx, hy), key_lock = true;
+                        web_click(hx, hy, mx, my), key_lock = true;
                     else if (g_tool == TOOL_DUNGEON)
                     {
                         push_undo();

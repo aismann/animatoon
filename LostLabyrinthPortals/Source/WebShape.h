@@ -29,7 +29,9 @@ int resolveStyle(int style, uint32_t seed);
 // Draws one frame into `d` (clears it first). The web fills the box (0,0)..(tilesW*kTile, tilesH*kTile) in
 // DrawNode coordinates and is always spun from the centre of the box (hub of the orb webs, tip of the corner fan);
 // the game centres the box on the middle of the selected field. t = seconds (animation clock), alpha = opacity 0..1.
-void draw(ax::DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, float t, float alpha = 1.f);
+// hubDx / hubDy move the hub away from the centre (units: 32 = one tile, +x right, +y down like the map).
+void draw(ax::DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, float t, float alpha = 1.f,
+          float hubDx = 0.f, float hubDy = 0.f);
 
 // Creates an empty DrawNode for draw(): anchor bottom left.
 ax::DrawNode* create();

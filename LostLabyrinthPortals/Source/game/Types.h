@@ -281,6 +281,12 @@ struct map_struct
 //                                                                 spun from the centre of that field (hub) and spreads
 //                                                                 evenly to all sides (w x h fields big; with an even
 //                                                                 size the outer fields are covered by half)
+//   anchor="bottom_right"                                         where the middle of the web (hub) sits on field x/y:
+//                                                                 one of 9 points - top_left, top, top_right, left,
+//                                                                 center (default), right, bottom_left, bottom,
+//                                                                 bottom_right; "random" picks one when the game loads
+//                                                                 the map (default for random webs). The w x h rect
+//                                                                 is centred on that point.
 //   <web random="yes" w="1-3" h="1-2" area="1,1,20,23"/>         position (and size range / seed) picked when the
 //                                                                 game loads the map; the savegame keeps the result
 // style: random (from the seed), orb, corner, tattered. seed 0 = new random seed. Webs are only decoration.
@@ -290,15 +296,24 @@ struct map_web_struct
     int width = 1, height = 1;
     int width_max = 0, height_max = 0;  // random size up to this (0 = fixed)
     int seed  = 0;
+    int anchor_x = 0, anchor_y = 0;  // hub on field xpos / ypos: -1 left / top, 0 centre, 1 right / bottom edge
+    int anchor_random = 0;           // anchor picked by the game when it loads the map
     int style = -1;  // webshape::Style, -1 = from the seed
     int random = 0;  // position not chosen yet
     int area_x1 = -1, area_y1 = -1, area_x2 = -1, area_y2 = -1;  // where a random web may go (-1 = used part of the map)
-    // fields touched by the web: left()..left()+span_w()-1, top()..top()+span_h()-1 (centred on xpos / ypos);
-    // the drawn rect is width x height fields around the centre of field xpos / ypos
-    int left() const { return xpos - width / 2; }
-    int top() const { return ypos - height / 2; }
-    int span_w() const { return 2 * (width / 2) + 1; }
-    int span_h() const { return 2 * (height / 2) + 1; }
+    // The drawn rect is width x height fields, centred on the anchor point of field xpos / ypos. In half fields from
+    // the top left corner of that field the rect goes from 1 + anchor - size to 1 + anchor + size.
+    // Fields touched: left()..left()+span_w()-1, top()..top()+span_h()-1; rect_x()/rect_y() = pixel offset of the
+    // rect inside field left() / top() (0 or 16).
+    static int floor_half(int v) { return v >= 0 ? v / 2 : -((1 - v) / 2); }
+    int left_off() const { return floor_half(1 + anchor_x - width); }
+    int top_off() const { return floor_half(1 + anchor_y - height); }
+    int left() const { return xpos + left_off(); }
+    int top() const { return ypos + top_off(); }
+    int span_w() const { return floor_half(2 + anchor_x + width) - left_off(); }
+    int span_h() const { return floor_half(2 + anchor_y + height) - top_off(); }
+    float rect_x() const { return (float)((1 + anchor_x - width - 2 * left_off()) * 16); }
+    float rect_y() const { return (float)((1 + anchor_y - height - 2 * top_off()) * 16); }
 };
 
 struct map_transformation_struct

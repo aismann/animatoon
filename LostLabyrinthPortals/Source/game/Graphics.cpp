@@ -241,9 +241,9 @@ void message(const std::string& line1,
 
 void draw_web(const map_web_struct& w, float x, float y, int alpha)
 {
-    // x, y = top left of field left() / top(); with an even size the rect starts half a field further in
-    const float ox = (w.width % 2 == 0) ? 16.f : 0.f, oy = (w.height % 2 == 0) ? 16.f : 0.f;
-    P().web((uint32_t)w.seed, w.style, w.width, w.height, x + ox, y + oy, w.width * 32.f, w.height * 32.f, alpha);
+    // x, y = top left of field left() / top(); the rect may start half a field further in (anchor, size)
+    P().web((uint32_t)w.seed, w.style, w.width, w.height, x + w.rect_x(), y + w.rect_y(), w.width * 32.f,
+            w.height * 32.f, alpha);
 }
 
 void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)

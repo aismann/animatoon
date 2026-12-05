@@ -298,7 +298,7 @@ int resolveStyle(int style, uint32_t seed)
     return h % 10 < 7 ? STYLE_ORB : STYLE_TATTERED;
 }
 
-void draw(DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, float t, float alpha)
+void draw(DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, float t, float alpha, float hubDx, float hubDy)
 {
     d->clear();
     if (alpha <= 0.01f)
@@ -308,8 +308,8 @@ void draw(DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, float t
     const float W = tilesW * kTile, H = tilesH * kTile;
     style         = resolveStyle(style, seed);
 
-    // always spun from the centre of the box = centre of the selected field
-    const Vec2 hub(W * 0.5f, H * 0.5f);
+    // spun from the centre of the box = centre of the selected field, moved by the hub offset (map y goes down)
+    const Vec2 hub(std::clamp(W * 0.5f + hubDx, 3.f, W - 3.f), std::clamp(H * 0.5f - hubDy, 3.f, H - 3.f));
 
     Rng r(seed);
     Builder b;
