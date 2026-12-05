@@ -34,6 +34,7 @@ std::list<item_in_inventory_struct> inventory;
 std::vector<item_db_struct> item_db(MAX_NUMBER_OF_ITEMS);
 std::list<item_on_map_struct> item_on_map;
 std::list<dungeon_struct> dungeon_on_map;
+std::list<map_web_struct> map_web;
 std::vector<std::string> message_list(MAX_NUMBER_OF_MESSAGES + 1);
 int silhouette                 = 0;
 int startLastPoint             = 1;
@@ -794,6 +795,7 @@ void reset_map(map_struct& m)
     monster_corpse.clear();
     item_on_map.clear();
     dungeon_on_map.clear();
+    map_web.clear();
     reset_tileset(m.tileset);
     for (auto& f : m.mapfield)
         f = mapfield_struct{};
@@ -1004,6 +1006,55 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
             if (it.type > 0)
                 item_on_map.push_back(it);
         }
+        else if (n->name == "web")
+        {
+            map_web_struct w;
+            // "2" or "1-3" (random size range)
+            auto range = [](const std::string& v, int& lo, int& hi) {
+                size_t dash = v.find('-', 1);
+                lo          = imax(1, (int)val(v));
+                hi          = dash == std::string::npos ? 0 : imax(lo, (int)val(v.substr(dash + 1)));
+                if (hi == lo)
+                    hi = 0;
+            };
+            for (auto& a : n->attrs)
+            {
+                const std::string& k = a.first;
+                const std::string& v = a.second;
+                if (k == "x" || k == "xpos")
+                    w.xpos = (int)val(v);
+                else if (k == "y" || k == "ypos")
+                    w.ypos = (int)val(v);
+                else if (k == "w" || k == "width")
+                    range(v, w.width, w.width_max);
+                else if (k == "h" || k == "height")
+                    range(v, w.height, w.height_max);
+                else if (k == "seed")
+                    w.seed = (int)(val(v));
+                else if (k == "style")
+                    w.style = web_style_from_name(v);
+                else if (k == "random")
+                    w.random = v == "yes" || v == "1";
+                else if (k == "area")
+                {
+                    int c[4] = {-1, -1, -1, -1}, i = 0;
+                    size_t pos = 0;
+                    while (i < 4 && pos <= v.size())
+                    {
+                        size_t comma = v.find(',', pos);
+                        c[i++]       = (int)val(pb::trim(v.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos)));
+                        if (comma == std::string::npos)
+                            break;
+                        pos = comma + 1;
+                    }
+                    if (i == 4)
+                        w.area_x1 = c[0], w.area_y1 = c[1], w.area_x2 = c[2], w.area_y2 = c[3];
+                }
+            }
+            if (w.xpos < 0 || w.ypos < 0)
+                w.random = 1;
+            map_web.push_back(w);
+        }
         else if (n->name == "dungeon")
         {
             dungeon_struct nd;
@@ -1074,6 +1125,178 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
         load_tileset(m.tileset);
     }
     m.filename = file_part(path);
+    // savegame copy written before the map had spider webs: take them from the shipped map
+    if (&m == &current_map && path.compare(0, 4, "res:") != 0 && map_web.empty())
+    {
+        XmlDoc orig;
+        if (orig.load(res_path("maps/" + file_part(path))) && orig.root)
+            for (auto& c : orig.root->children)
+                if (c->name == "web")
+                {
+                    map_web_struct w;
+                    w.random = 1;
+                    std::string wv = c->attrOr("w", "1"), hv = c->attrOr("h", "1");
+                    size_t dw = wv.find('-', 1), dh = hv.find('-', 1);
+                    w.width      = imax(1, (int)val(wv));
+                    w.width_max  = dw == std::string::npos ? 0 : (int)val(wv.substr(dw + 1));
+                    w.height     = imax(1, (int)val(hv));
+                    w.height_max = dh == std::string::npos ? 0 : (int)val(hv.substr(dh + 1));
+                    w.style      = web_style_from_name(c->attrOr("style"));
+                    w.seed       = (int)val(c->attrOr("seed", "0"));
+                    if (c->attr("x") && c->attr("y") && c->attrOr("random") != "yes")
+                    {
+                        w.random = 0;
+                        w.xpos   = (int)val(c->attrOr("x"));
+                        w.ypos   = (int)val(c->attrOr("y"));
+                    }
+                    map_web.push_back(w);
+                }
+    }
+    // the game decides where random spider webs go when it loads the map (the editor keeps them random)
+    if (&m == &current_map && load_tileset_)
+        place_random_webs(m);
+}
+
+// ================================================================ spider webs
+std::string web_style_name(int style)
+{
+    switch (style)
+    {
+    case 0: return "orb";
+    case 1: return "corner";
+    case 2: return "tattered";
+    }
+    return "random";
+}
+int web_style_from_name(const std::string& s)
+{
+    std::string v = pb::lcase(pb::trim(s));
+    if (v == "orb" || v == "0")
+        return 0;
+    if (v == "corner" || v == "1")
+        return 1;
+    if (v == "tattered" || v == "torn" || v == "2")
+        return 2;
+    return -1;
+}
+uint32_t new_web_seed()
+{
+    return (uint32_t)(1 + rnd(30000)) * 7919u + (uint32_t)rnd(7918);
+}
+
+const map_web_struct* web_at(int x, int y)
+{
+    for (auto& w : map_web)
+        if (!w.random && x >= w.xpos && x < w.xpos + w.width && y >= w.ypos && y < w.ypos + w.height)
+            return &w;
+    return nullptr;
+}
+
+static bool web_free_field(map_struct& m, int x, int y)
+{
+    if (!in_map(x, y))
+        return false;
+    int t = read_map_tile_type(m, x, y);
+    if (t < 0 || t >= MAX_NUMBER_OF_TILE_TYPES)
+        return false;
+    const auto& td = m.tileset.tile_type_db[t];
+    if (td.solid == 1 || td.class_ == "dungeon entrance" || !read_map_portal_mapfilename(m, x, y).empty())
+        return false;
+    for (auto& d : dungeon_on_map)
+        if (d.xpos == x && d.ypos == y)
+            return false;
+    return web_at(x, y) == nullptr;
+}
+// something a web can hang on: solid tile, plant (tree, bush) or the map edge
+static bool web_anchor_field(map_struct& m, int x, int y)
+{
+    if (!in_map(x, y))
+        return true;
+    int t = read_map_tile_type(m, x, y);
+    if (t < 0 || t >= MAX_NUMBER_OF_TILE_TYPES)
+        return true;
+    const auto& td = m.tileset.tile_type_db[t];
+    return td.solid == 1 || td.class_ == "plant";
+}
+
+void place_random_webs(map_struct& m)
+{
+    // used part of the map: everything that differs from the default tile, monsters, items, dungeons
+    int ux1 = MAP_DIMENSION_X, uy1 = MAP_DIMENSION_Y, ux2 = -1, uy2 = -1;
+    auto use = [&](int x, int y) {
+        ux1 = imin(ux1, x), uy1 = imin(uy1, y), ux2 = imax(ux2, x), uy2 = imax(uy2, y);
+    };
+    for (int y = 0; y < MAP_DIMENSION_Y; ++y)
+        for (int x = 0; x < MAP_DIMENSION_X; ++x)
+            if (read_map_tile_type(m, x, y) != m.default_tile)
+                use(x, y);
+    for (auto& mo : monster)
+        use(mo.xpos, mo.ypos);
+    for (auto& it : item_on_map)
+        use(it.xpos, it.ypos);
+    for (auto& d : dungeon_on_map)
+        use(d.xpos, d.ypos);
+    if (ux2 < 0)
+        ux1 = uy1 = 0, ux2 = MAP_DIMENSION_X - 1, uy2 = MAP_DIMENSION_Y - 1;
+
+    for (auto it = map_web.begin(); it != map_web.end();)
+    {
+        map_web_struct& w = *it;
+        if (w.seed == 0)
+            w.seed = (int)(new_web_seed() & 0x7fffffff);
+        if (!w.random)
+        {
+            ++it;
+            continue;
+        }
+        if (w.width_max > w.width)
+            w.width += rnd(w.width_max - w.width);
+        if (w.height_max > w.height)
+            w.height += rnd(w.height_max - w.height);
+        w.width_max = w.height_max = 0;
+        int x1 = ux1, y1 = uy1, x2 = ux2, y2 = uy2;
+        if (w.area_x1 >= 0 && w.area_x2 >= w.area_x1 && w.area_y2 >= w.area_y1)
+            x1 = w.area_x1, y1 = w.area_y1, x2 = w.area_x2, y2 = w.area_y2;
+        // every spot where the whole web fits on free fields, scored by the things around it to hang on
+        struct Spot
+        {
+            int x, y, score;
+        };
+        std::vector<Spot> spots;
+        int best = 0;
+        for (int y = y1; y + w.height - 1 <= y2; ++y)
+            for (int x = x1; x + w.width - 1 <= x2; ++x)
+            {
+                bool ok = true;
+                for (int yy = y; ok && yy < y + w.height; ++yy)
+                    for (int xx = x; ok && xx < x + w.width; ++xx)
+                        ok = web_free_field(m, xx, yy) && !(xx == current_character.xpos && yy == current_character.ypos);
+                if (!ok)
+                    continue;
+                int score = 0;
+                for (int xx = x - 1; xx <= x + w.width; ++xx)
+                    score += web_anchor_field(m, xx, y - 1) + web_anchor_field(m, xx, y + w.height);
+                for (int yy = y; yy < y + w.height; ++yy)
+                    score += web_anchor_field(m, x - 1, yy) + web_anchor_field(m, x + w.width, yy);
+                spots.push_back({x, y, score});
+                best = imax(best, score);
+            }
+        // prefer spots between trees / stones, but not always the very best one
+        std::vector<Spot> good;
+        for (auto& s : spots)
+            if (s.score >= imax(1, (best + 1) / 2))
+                good.push_back(s);
+        if (good.empty())
+            good = spots;
+        if (good.empty())
+        {
+            it = map_web.erase(it);  // no room for it
+            continue;
+        }
+        const Spot& s = good[(size_t)rnd((int)good.size() - 1)];
+        w.xpos = s.x, w.ypos = s.y, w.random = 0;
+        ++it;
+    }
 }
 
 void save_map(map_struct& m, const std::string& path)
@@ -1168,6 +1391,24 @@ void save_map(map_struct& m, const std::string& path)
             n->set("alerted", "yes");
         if (!mo.effect.empty())
             n->set("effect", mo.effect);
+    }
+    for (auto& w : map_web)
+    {
+        XmlNode* n = mn->add("web");
+        if (w.random)
+            n->set("random", "yes");
+        else
+        {
+            n->set("x", str(w.xpos));
+            n->set("y", str(w.ypos));
+        }
+        n->set("w", w.width_max > w.width ? str(w.width) + "-" + str(w.width_max) : str(w.width));
+        n->set("h", w.height_max > w.height ? str(w.height) + "-" + str(w.height_max) : str(w.height));
+        n->set("style", web_style_name(w.style));
+        if (w.seed != 0)
+            n->set("seed", str(w.seed));
+        if (w.random && w.area_x1 >= 0)
+            n->set("area", str(w.area_x1) + "," + str(w.area_y1) + "," + str(w.area_x2) + "," + str(w.area_y2));
     }
     for (auto& it : item_on_map)
     {

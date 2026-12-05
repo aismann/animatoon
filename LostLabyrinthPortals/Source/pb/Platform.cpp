@@ -340,6 +340,22 @@ void Platform::creature(int id, int variant, int pose, int facing, uint32_t pose
     _back.push_back(std::move(c));
 }
 
+void Platform::web(uint32_t seed, int style, int tilesW, int tilesH, float x, float y, float w, float h, int alpha)
+{
+    Cmd c;
+    c.type      = Cmd::Web;
+    c.sheet     = style;
+    c.poseStart = seed;
+    c.sw        = std::clamp(tilesW, 1, 16);
+    c.sh        = std::clamp(tilesH, 1, 16);
+    c.x         = x;
+    c.y         = y;
+    c.w         = w;
+    c.h         = h;
+    c.alpha     = (uint8_t)std::clamp(alpha, 0, 255);
+    _back.push_back(std::move(c));
+}
+
 void Platform::text(float x, float y, const std::string& s, uint32_t fg, uint32_t bg, int alpha)
 {
     if (s.empty())

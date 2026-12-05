@@ -74,7 +74,8 @@ struct Cmd
         Line,
         Text,
         Shape,    // vector graphic drawn by MainScene with an ax::DrawNode, id in `sheet` (see ShapeId)
-        Creature  // animated DrawNode monster, kind in `sheet` (CreatureId), animated by MainScene every frame
+        Creature,  // animated DrawNode monster, kind in `sheet` (CreatureId), animated by MainScene every frame
+        Web        // spider web (DrawNode, see WebShape.h): style in `sheet`, seed in `poseStart`, size in tiles in sw x sh
     };
     Type type     = Box;
     bool opaque   = false;  // blit: ignore alpha channel of the image
@@ -213,6 +214,9 @@ public:
     // animated DrawNode monster (CreatureId) into the tile rect x,y,w,h, see Cmd::Creature
     void creature(int id, int variant, int pose, int facing, uint32_t poseStart, float x, float y, float w, float h,
                   int alpha = 255);
+    // spider web over tilesW x tilesH map tiles into the rect x,y,w,h (style: webshape::Style, -1 = from the seed),
+    // see Cmd::Web
+    void web(uint32_t seed, int style, int tilesW, int tilesH, float x, float y, float w, float h, int alpha = 255);
     void text(float x, float y, const std::string& s, uint32_t fg, uint32_t bg = 0, int alpha = 255);
     void setFont(int font) { _font = font; }
     float textWidth(const std::string& s) const;

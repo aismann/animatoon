@@ -86,6 +86,7 @@ bool g_loaded = false, g_dirty = false;
 int g_vx = -1, g_vy = -1;   // map field in the top left corner of the view
 int g_cx = 6, g_cy = 6;     // selected field (yellow frame), test games start here
 bool g_grid = false;
+int g_web_w = 2, g_web_h = 2, g_web_style = -1;  // size / style of new webs (web tool)
 
 enum Tool
 {
@@ -96,6 +97,7 @@ enum Tool
     TOOL_FIELD,
     TOOL_ERASE,
     TOOL_PAN,
+    TOOL_WEB,  // spider webs (DrawNode, any size in fields, see WebShape.h)
     TOOL_COUNT
 };
 int g_tool = TOOL_TILE;
@@ -121,6 +123,7 @@ std::string tool_name(int t)
     case TOOL_FIELD: return T("Field", "Feld");
     case TOOL_ERASE: return T("Erase", "Löschen");
     case TOOL_PAN: return T("Move", "Schieben");
+    case TOOL_WEB: return T("Web", "Netz");
     }
     return "";
 }
@@ -254,6 +257,13 @@ int items_at(int x, int y)
         n += i.xpos == x && i.ypos == y;
     return n;
 }
+map_web_struct* web_at_(int x, int y)
+{
+    for (auto& w : map_web)
+        if (!w.random && x >= w.xpos && x < w.xpos + w.width && y >= w.ypos && y < w.ypos + w.height)
+            return &w;
+    return nullptr;
+}
 int transformations_at(int x, int y)
 {
     int n = 0;
@@ -270,6 +280,7 @@ struct Snapshot
     std::list<item_on_map_struct> items;
     std::list<dungeon_struct> dungeons;
     std::list<map_transformation_struct> transformations;
+    std::list<map_web_struct> webs;
     int tile_outside_map, default_tile, background_tile;
 };
 std::vector<Snapshot> g_undo;
@@ -282,6 +293,7 @@ void push_undo()
     s.items            = item_on_map;
     s.dungeons         = dungeon_on_map;
     s.transformations  = map_transformation;
+    s.webs             = map_web;
     s.tile_outside_map = g_map.tile_outside_map;
     s.default_tile     = g_map.default_tile;
     s.background_tile  = g_map.background_tile;
@@ -302,6 +314,7 @@ void pop_undo()
     item_on_map            = s.items;
     dungeon_on_map         = s.dungeons;
     map_transformation     = s.transformations;
+    map_web                = s.webs;
     g_map.tile_outside_map = s.tile_outside_map;
     g_map.default_tile     = s.default_tile;
     g_map.background_tile  = s.background_tile;
@@ -1379,6 +1392,154 @@ bool generate_dungeon_screen()
 }
 
 // ================================================================ tools on the map
+// ---------------------------------------------------------------- spider webs
+std::string web_style_text(int style)
+{
+    switch (style)
+    {
+    case 0: return T("orb web", "Radnetz");
+    case 1: return T("corner web", "Ecknetz");
+    case 2: return T("tattered", "zerrissen");
+    }
+    return T("random", "zufällig");
+}
+int next_web_style(int style)
+{
+    return style >= 2 ? -1 : style + 1;
+}
+void clamp_web(map_web_struct& w)
+{
+    w.width  = imax(1, imin(8, w.width));
+    w.height = imax(1, imin(8, w.height));
+    if (w.width_max)
+        w.width_max = imax(w.width, imin(8, w.width_max));
+    if (w.height_max)
+        w.height_max = imax(w.height, imin(8, w.height_max));
+    if (!w.random)
+    {
+        w.xpos = imax(0, imin(MAP_DIMENSION_X - w.width, w.xpos));
+        w.ypos = imax(0, imin(MAP_DIMENSION_Y - w.height, w.ypos));
+    }
+}
+
+// all values of one web (fixed or random)
+void web_screen(map_web_struct* w)
+{
+    property_screen(w->random ? T("Random spider web", "Zufälliges Spinnennetz") : T("Spider web", "Spinnennetz"),
+                    [w]() {
+        std::vector<Prop> v;
+        auto fix = [w]() { clamp_web(*w); };
+        v.push_back(header(w->random ? T("Placed at random when the game loads the map",
+                                         "Wird beim Laden der Karte im Spiel zufällig platziert")
+                                     : T("Web", "Netz")));
+        if (!w->random)
+        {
+            v.push_back(pint("x", &w->xpos, fix));
+            v.push_back(pint("y", &w->ypos, fix));
+            v.push_back(pint(T("Width (fields)", "Breite (Felder)"), &w->width, fix));
+            v.push_back(pint(T("Height (fields)", "Höhe (Felder)"), &w->height, fix));
+        }
+        else
+        {
+            v.push_back(pint(T("Width min (fields)", "Breite min (Felder)"), &w->width, fix));
+            v.push_back(pint(T("Width max (0 = same)", "Breite max (0 = gleich)"), &w->width_max, fix));
+            v.push_back(pint(T("Height min (fields)", "Höhe min (Felder)"), &w->height, fix));
+            v.push_back(pint(T("Height max (0 = same)", "Höhe max (0 = gleich)"), &w->height_max, fix));
+            v.push_back(pint(T("Area x1 (-1 = used part of the map)", "Bereich x1 (-1 = belegter Teil der Karte)"),
+                             &w->area_x1));
+            v.push_back(pint(T("Area y1", "Bereich y1"), &w->area_y1));
+            v.push_back(pint(T("Area x2", "Bereich x2"), &w->area_x2));
+            v.push_back(pint(T("Area y2", "Bereich y2"), &w->area_y2));
+        }
+        v.push_back(paction(T("Style: ", "Stil: ") + web_style_text(w->style),
+                            [w]() { w->style = next_web_style(w->style); }));
+        v.push_back(pint(T("Seed (shape, 0 = random in the game)", "Seed (Form, 0 = zufällig im Spiel)"), &w->seed));
+        v.push_back(paction(T("New random shape", "Neue zufällige Form"),
+                            [w]() { w->seed = (int)(new_web_seed() & 0x7fffffff); }));
+        v.push_back(header(T("Actions", "Aktionen")));
+        if (!w->random)
+            v.push_back(paction(T("Place at random in the game instead", "Stattdessen im Spiel zufällig platzieren"),
+                                [w]() { w->random = 1; }));
+        v.push_back(paction(T("Delete web", "Netz löschen"), [w]() {
+            map_web.remove_if([w](const map_web_struct& o) { return &o == w; });
+        }, true));
+        return v;
+    });
+}
+
+// size / style of new webs, all webs of the map, random webs
+void webs_screen()
+{
+    push_undo();
+    property_screen(T("Spider webs", "Spinnennetze"), []() {
+        std::vector<Prop> v;
+        auto fix = []() {
+            g_web_w = imax(1, imin(8, g_web_w));
+            g_web_h = imax(1, imin(8, g_web_h));
+        };
+        v.push_back(header(T("New webs (web tool, click on the map)", "Neue Netze (Netz-Werkzeug, Klick in die Karte)")));
+        v.push_back(pint(T("Width (fields)", "Breite (Felder)"), &g_web_w, fix));
+        v.push_back(pint(T("Height (fields)", "Höhe (Felder)"), &g_web_h, fix));
+        v.push_back(paction(T("Style: ", "Stil: ") + web_style_text(g_web_style),
+                            []() { g_web_style = next_web_style(g_web_style); }));
+        v.push_back(paction(T("+ New random web (placed when the game loads the map)",
+                              "+ Neues Zufallsnetz (wird beim Laden im Spiel platziert)"),
+                            []() {
+                                map_web_struct w;
+                                w.random = 1, w.width = 1, w.width_max = imax(1, g_web_w);
+                                w.height = 1, w.height_max = imax(1, g_web_h);
+                                w.style  = g_web_style;
+                                clamp_web(w);
+                                map_web.push_back(w);
+                                web_screen(&map_web.back());
+                            }));
+        v.push_back(header(T("Webs on this map", "Netze auf dieser Karte")));
+        int k = 0;
+        for (auto& w : map_web)
+        {
+            map_web_struct* wp = &w;
+            std::string size   = str(w.width) + (w.width_max > w.width ? "-" + str(w.width_max) : "") + " x " +
+                               str(w.height) + (w.height_max > w.height ? "-" + str(w.height_max) : "");
+            ++k;
+            if (w.random)
+                v.push_back(paction(str(k) + ". " + T("random, ", "zufällig, ") + size + ", " + web_style_text(w.style),
+                                    [wp]() { web_screen(wp); }));
+            else
+                v.push_back(paction(str(k) + ". " + str(w.xpos) + ", " + str(w.ypos) + "  " + size + ", " +
+                                        web_style_text(w.style) + T("  (go there)", "  (hinspringen)"),
+                                    [wp]() {
+                                        g_cx = wp->xpos, g_cy = wp->ypos;
+                                        g_vx = wp->xpos - 6, g_vy = wp->ypos - 6;
+                                    }, true));
+        }
+        if (!map_web.empty())
+            v.push_back(paction(T("Remove all webs", "Alle Netze entfernen"), []() {
+                if (ask(T("Remove all spider webs?", "Alle Spinnennetze entfernen?"), false) == 0)
+                    map_web.clear();
+            }));
+        return v;
+    });
+}
+
+// web tool: click on a web edits it, elsewhere a new web (size / style from webs_screen) starts at the field
+void web_click(int x, int y)
+{
+    push_undo();
+    if (map_web_struct* w = web_at_(x, y))
+    {
+        web_screen(w);
+        return;
+    }
+    map_web_struct w;
+    w.xpos = x, w.ypos = y, w.width = g_web_w, w.height = g_web_h, w.style = g_web_style;
+    w.seed = (int)(new_web_seed() & 0x7fffffff);
+    clamp_web(w);
+    map_web.push_back(w);
+    g_dirty = true;
+    status(T("Spider web placed - click it to edit, W: size / style / random webs",
+             "Spinnennetz gesetzt - anklicken zum Bearbeiten, W: Größe / Stil / Zufallsnetze"));
+}
+
 void apply_tool(int x, int y, bool first)
 {
     if (!in_map_(x, y))
@@ -1444,6 +1605,11 @@ void apply_tool(int x, int y, bool first)
             map_transformation.remove_if([x, y](const map_transformation_struct& t) { return t.x == x && t.y == y; });
             status(T("Transformations removed", "Verwandlungen entfernt"));
         }
+        else if (map_web_struct* w = web_at_(x, y))
+        {
+            map_web.remove_if([w](const map_web_struct& o) { return &o == w; });
+            status(T("Spider web removed", "Spinnennetz entfernt"));
+        }
         else if (!f.portal_mapfile.empty() || !f.message_line1.empty() || !f.message_line2.empty() || !f.event.empty() ||
                  f.hidden || !f.power_used.empty())
         {
@@ -1480,6 +1646,7 @@ const Btn B_LOAD{PX, 4, 51, 22}, B_SAVE{PX + 54, 4, 51, 22}, B_TEST{PX + 108, 4,
 const Btn B_UNDO{PX, 110, 51, 22}, B_GRID{PX + 54, 110, 51, 22}, B_MAP{PX + 108, 110, 51, 22},
     B_EVENTS{PX + 162, 110, 54, 22};
 const Btn B_GEN{PX, 135, 216, 22};
+const Btn B_WEBS{PX, PAL_Y + 140, 216, 22};
 const Btn B_UP{PX, PAL_Y + PAL_ROWS * PAL_CELL + 2, 106, 20}, B_DOWN{PX + 110, PAL_Y + PAL_ROWS * PAL_CELL + 2, 106, 20};
 Btn tool_btn(int t)
 {
@@ -1518,6 +1685,10 @@ void draw_editor(int hx, int hy, int pal_hover)
     for (auto& it : item_on_map)
         if (it.xpos >= g_vx && it.xpos < g_vx + VIEW && it.ypos >= g_vy && it.ypos < g_vy + VIEW)
             draw_item_icon(it.type, (it.xpos - g_vx) * 32.f, (it.ypos - g_vy) * 32.f);
+    for (auto& w : map_web)
+        if (!w.random && w.xpos + w.width > g_vx && w.xpos < g_vx + VIEW && w.ypos + w.height > g_vy &&
+            w.ypos < g_vy + VIEW)
+            draw_web(w, (w.xpos - g_vx) * 32.f, (w.ypos - g_vy) * 32.f);
     for (auto& m : monster)
         if (m.xpos >= g_vx && m.xpos < g_vx + VIEW && m.ypos >= g_vy && m.ypos < g_vy + VIEW)
             draw_monster_icon(m.type, (m.xpos - g_vx) * 32.f, (m.ypos - g_vy) * 32.f);
@@ -1596,7 +1767,9 @@ void draw_editor(int hx, int hy, int pal_hover)
         if (dungeon_struct* d = dungeon_at(ix, iy))
             l2 += "Dungeon: " + d->name + "   ";
         if (!f.event.empty())
-            l2 += T("Event: ", "Ereignis: ") + f.event;
+            l2 += T("Event: ", "Ereignis: ") + f.event + "   ";
+        if (map_web_struct* w = web_at_(ix, iy))
+            l2 += T("Web ", "Netz ") + str(w->width) + "x" + str(w->height);
         p.text(4, 420, shorten_text(l1, 408), 0xffffff);
         p.text(4, 434, shorten_text(l2, 408), rgb(200, 200, 200));
     }
@@ -1604,8 +1777,8 @@ void draw_editor(int hx, int hy, int pal_hover)
         p.text(4, 450, shorten_text(g_status, 408), kYellow);
     else
         p.text(4, 450,
-               shorten_text(T("Arrows/wheel: scroll  1-7: tool  S: save  T: test  E: events  Z: undo  G: grid  ESC: back",
-                              "Pfeile/Rad: scrollen  1-7: Werkzeug  S: speichern  T: testen  E: Ereignisse  "
+               shorten_text(T("Arrows/wheel: scroll  1-8: tool  S: save  T: test  E: events  Z: undo  G: grid  ESC: back",
+                              "Pfeile/Rad: scrollen  1-8: Werkzeug  S: speichern  T: testen  E: Ereignisse  "
                               "Z: rückgängig  G: Raster  ESC: zurück"),
                             408),
                kGrey);
@@ -1701,9 +1874,33 @@ void draw_editor(int hx, int hy, int pal_hover)
             help = T("Drag the map to move the view. Arrow keys and the mouse wheel scroll too.",
                      "Karte ziehen, um die Ansicht zu verschieben. Pfeiltasten und Mausrad scrollen auch.");
             break;
+        case TOOL_WEB:
+            help = T("Click a field: a spider web starts there (top left). Click a web to edit it (size, style, "
+                     "shape, delete). Random webs are placed by the game.",
+                     "Feld anklicken: dort beginnt ein Spinnennetz (oben links). Netz anklicken: bearbeiten (Größe, "
+                     "Stil, Form, löschen). Zufallsnetze platziert das Spiel.");
+            break;
         }
         p.setFont(pb::FONT_DEFAULT);
         wrap_text(PX, PAL_Y + 4, help, 214, 16, rgb(200, 200, 200));
+        if (g_tool == TOOL_WEB)
+        {
+            int nrand = 0;
+            for (auto& w : map_web)
+                nrand += w.random;
+            button(B_WEBS.x, B_WEBS.y, B_WEBS.w, B_WEBS.h, T("Webs / random webs... (W)", "Netze / Zufallsnetze... (W)"));
+            p.setFont(pb::FONT_SMALL);
+            p.text(PX, B_WEBS.y + 28,
+                   shorten_text(T("New web: ", "Neues Netz: ") + str(g_web_w) + " x " + str(g_web_h) + ", " +
+                                    web_style_text(g_web_style),
+                                216),
+                   0xffffff);
+            p.text(PX, B_WEBS.y + 42,
+                   shorten_text(T("Webs: ", "Netze: ") + str((int)map_web.size()) + T(", random: ", ", zufällig: ") +
+                                    str(nrand),
+                                216),
+                   kGrey);
+        }
     }
 }
 
@@ -1881,7 +2078,8 @@ bool level_editor(bool resume)
             A_UNDO,
             A_MAP,
             A_EVENTS,
-            A_GEN
+            A_GEN,
+            A_WEBS
         };
         int action = A_NONE;
 
@@ -1905,6 +2103,8 @@ bool level_editor(bool resume)
                 action = A_EVENTS;
             else if (hitb(mx, my, B_GEN))
                 action = A_GEN;
+            else if (g_tool == TOOL_WEB && hitb(mx, my, B_WEBS))
+                action = A_WEBS;
             else if (kind >= 0 && hitb(mx, my, B_UP))
                 scroll_palette(-(PAL_ROWS - 1));
             else if (kind >= 0 && hitb(mx, my, B_DOWN))
@@ -1923,6 +2123,8 @@ bool level_editor(bool resume)
                     g_cx = hx, g_cy = hy;
                     if (g_tool == TOOL_FIELD)
                         field_screen(hx, hy), key_lock = true;
+                    else if (g_tool == TOOL_WEB)
+                        web_click(hx, hy), key_lock = true;
                     else if (g_tool == TOOL_DUNGEON)
                     {
                         push_undo();
@@ -2020,6 +2222,8 @@ bool level_editor(bool resume)
                 action = A_GEN, key_lock = true, key_time = now;
             if (p.keyPushed(KEY('G')))
                 g_grid = !g_grid, key_lock = true, key_time = now;
+            if (p.keyPushed(KEY('W')))
+                action = A_WEBS, key_lock = true, key_time = now;
             if (p.keyPushed(pb::K_RETURN) && in_map_(g_cx, g_cy))
                 field_screen(g_cx, g_cy), key_lock = true, key_time = now;
             if (p.keyPushed(pb::K_ESCAPE))
@@ -2060,6 +2264,9 @@ bool level_editor(bool resume)
             break;
         case A_EVENTS:
             events_screen();
+            break;
+        case A_WEBS:
+            webs_screen();
             break;
         case A_GEN:
             if (maybe_save())

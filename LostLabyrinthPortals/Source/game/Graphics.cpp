@@ -239,6 +239,11 @@ void message(const std::string& line1,
     message_.display_for = (uint32_t)display_for;
 }
 
+void draw_web(const map_web_struct& w, float x, float y, int alpha)
+{
+    P().web((uint32_t)w.seed, w.style, w.width, w.height, x, y, w.width * 32.f, w.height * 32.f, alpha);
+}
+
 void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)
 {
     auto& p = P();
@@ -269,6 +274,16 @@ void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)
                                 (float)((it.xpos - current_character.xpos + 6) * 32 + x_offset),
                                 (float)((it.ypos - current_character.ypos + 6) * 32 + y_offset));
         }
+    // spider webs (over tiles and items, under monsters and the player)
+    for (auto& w : map_web)
+    {
+        if (w.random)
+            continue;
+        const int vx = w.xpos - current_character.xpos + 6, vy = w.ypos - current_character.ypos + 6;
+        if (vx + w.width < -1 || vx > 13 || vy + w.height < -1 || vy > 13)
+            continue;
+        draw_web(w, (float)(vx * 32 + x_offset), (float)(vy * 32 + y_offset));
+    }
     // dying DrawNode monsters (death animation, see SpiderShape.cpp); removed once the animation is over
     const uint32_t now = p.elapsedMs();
     for (auto it = monster_corpse.begin(); it != monster_corpse.end();)

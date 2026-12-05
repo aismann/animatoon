@@ -41,6 +41,7 @@ extern std::list<item_in_inventory_struct> inventory;
 extern std::vector<item_db_struct> item_db;
 extern std::list<item_on_map_struct> item_on_map;
 extern std::list<dungeon_struct> dungeon_on_map;
+extern std::list<map_web_struct> map_web;  // spider webs of the current map (see Types.h)
 extern std::vector<std::string> message_list;
 extern int silhouette;
 extern int startLastPoint;
@@ -183,6 +184,13 @@ int trigger_map_event(map_struct& m, int x, int y);
 void reset_map(map_struct& m);
 void load_map(map_struct& m, const std::string& path, bool load_tileset_ = true);
 void save_map(map_struct& m, const std::string& path);
+// spider webs: style names for the XML, random placement of <web random="yes"> entries, drawing
+std::string web_style_name(int style);
+int web_style_from_name(const std::string& s);
+uint32_t new_web_seed();
+void place_random_webs(map_struct& m);
+const map_web_struct* web_at(int x, int y);  // web covering the field, nullptr = none
+void draw_web(const map_web_struct& w, float x, float y, int alpha = 255);
 void create_dungeon_level(map_struct& m, const dungeon_struct& d);
 void enter_portal();
 int enter_field();

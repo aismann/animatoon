@@ -32,6 +32,7 @@ private:
     ax::Sprite* nextSprite();
     ax::Label* nextLabel(int font);
     void animateCreatures();  // redraws the animated DrawNode monsters (pb::Cmd::Creature) every frame
+    void animateWebs();       // redraws the spider webs (pb::Cmd::Web) every frame
     void setupController();
     void syncTextInput();  // shows / hides the ui::EditBox the game thread asked for (pb::Platform::textInputOpen)
 
@@ -54,6 +55,16 @@ private:
     };
     std::vector<CreatureSlot> _creatures;
     size_t _creatureUsed = 0;
+    // spider webs (pb::Cmd::Web, see WebShape.h), pooled, redrawn every frame (breeze, dew)
+    struct WebSlot
+    {
+        ax::DrawNode* node = nullptr;
+        uint32_t seed = 0;
+        int style = -1, tilesW = 1, tilesH = 1;
+        float alpha = 1.f;
+    };
+    std::vector<WebSlot> _webs;
+    size_t _webUsed = 0;
     ListMenuView* _listMenu = nullptr;  // scrollable menu lists (ui::ListView), e.g. Eigenschaften
     ax::ui::EditBox* _edit  = nullptr;  // text input of the level editor (native keyboard on Android)
     pb::TextInputState _textIn;

@@ -7,6 +7,7 @@
 #include "SpiderShape.h"
 #include "AntlionShape.h"
 #include "ScorpionShape.h"
+#include "WebShape.h"
 #include "GameHost.h"
 #include "axmol/audio/AudioEngine.h"
 
@@ -455,6 +456,18 @@ void MainScene::animateCreatures()
     }
 }
 
+void MainScene::animateWebs()
+{
+    if (_webUsed == 0)
+        return;
+    const float t = pb::Platform::get().elapsedMs() / 1000.f;
+    for (size_t i = 0; i < _webUsed; ++i)
+    {
+        const auto& w = _webs[i];
+        webshape::draw(w.node, w.seed, w.style, w.tilesW, w.tilesH, t, w.alpha);
+    }
+}
+
 void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
 {
     auto& plat = pb::Platform::get();
@@ -463,6 +476,7 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
     _labelUsed.fill(0);
     _z             = 0;
     _creatureUsed  = 0;
+    _webUsed       = 0;
     for (auto* s : _shapes)
         if (s)
             s->setVisible(false);
@@ -569,6 +583,31 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             n->setPosition(Vec2(c.x + c.w * 0.5f, kH - c.y - c.h * 0.5f));
             break;
         }
+        case pb::Cmd::Web:
+        {
+            if (c.w <= 0 || c.h <= 0 || c.sw <= 0 || c.sh <= 0)
+                break;
+            if (_webUsed == _webs.size())
+            {
+                WebSlot slot;
+                slot.node = webshape::create();
+                _layer->addChild(slot.node);
+                _webs.push_back(slot);
+            }
+            auto& slot  = _webs[_webUsed++];
+            slot.seed   = c.poseStart;
+            slot.style  = c.sheet;
+            slot.tilesW = c.sw;
+            slot.tilesH = c.sh;
+            slot.alpha  = c.alpha / 255.f;
+            auto* n     = slot.node;
+            n->setVisible(true);
+            n->setLocalZOrder(_z++);
+            // drawn in tile units (32 per tile) with its origin bottom left
+            n->setScale(c.w / (c.sw * webshape::kTile), c.h / (c.sh * webshape::kTile));
+            n->setPosition(Vec2(c.x, kH - c.y - c.h));
+            break;
+        }
         case pb::Cmd::Text:
         {
             auto* l = nextLabel(c.font);
@@ -586,6 +625,11 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
     {
         _creatures[i].node->setVisible(false);
         _creatures[i].node->clear();
+    }
+    for (size_t i = _webUsed; i < _webs.size(); ++i)
+    {
+        _webs[i].node->setVisible(false);
+        _webs[i].node->clear();
     }
     for (int f = 0; f < pb::FONT_COUNT; ++f)
         for (size_t i = _labelUsed[f]; i < _labels[f].size(); ++i)
@@ -672,6 +716,7 @@ void MainScene::update(float)
     uint32_t clear = 0;
     if (plat.takeFrame(frame, clear))
         present(frame, clear);
+    animateWebs();       // breeze + dew, also while the game thread waits for input
     animateCreatures();  // runs every frame, also while the game thread waits for input
     if (_listMenu)
         _listMenu->sync();

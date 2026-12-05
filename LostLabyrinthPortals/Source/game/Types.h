@@ -276,6 +276,22 @@ struct map_struct
     std::string powers;
 };
 
+// spider web over width x height fields (drawn with DrawNode, see WebShape.h), map XML:
+//   <web x="5" y="8" w="2" h="2" style="random" seed="1234"/>      fixed web
+//   <web random="yes" w="1-3" h="1-2" area="1,1,20,23"/>         position (and size range / seed) picked when the
+//                                                                 game loads the map; the savegame keeps the result
+// style: random (from the seed), orb, corner, tattered. seed 0 = new random seed. Webs are only decoration.
+struct map_web_struct
+{
+    int xpos = -1, ypos = -1;
+    int width = 1, height = 1;
+    int width_max = 0, height_max = 0;  // random size up to this (0 = fixed)
+    int seed  = 0;
+    int style = -1;  // webshape::Style, -1 = from the seed
+    int random = 0;  // position not chosen yet
+    int area_x1 = -1, area_y1 = -1, area_x2 = -1, area_y2 = -1;  // where a random web may go (-1 = used part of the map)
+};
+
 struct map_transformation_struct
 {
     std::string event;
