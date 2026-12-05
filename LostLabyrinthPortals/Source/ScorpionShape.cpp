@@ -5,6 +5,7 @@
 #include "ScorpionShape.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -18,7 +19,7 @@ struct Style
 {
     Color body, plate, leg, claw, sting;
 };
-const Style kStyles[2] = {
+constexpr Style kStyles[2] = {
     // 0: black scorpion
     {Color(0.14f, 0.13f, 0.13f, 1), Color(0.24f, 0.22f, 0.22f, 1), Color(0.18f, 0.16f, 0.16f, 1),
      Color(0.20f, 0.18f, 0.18f, 1), Color(0.75f, 0.15f, 0.10f, 1)},
@@ -196,10 +197,10 @@ void draw(DrawNode* d, int variant, int pose, float t, float alpha)
     }
 
     // ---- 8 legs
-    static const float kBase[4] = {0.55f, 0.05f, -0.45f, -0.85f};
+    static constexpr std::array kBase{0.55f, 0.05f, -0.45f, -0.85f};
     const Color legC = col(s.leg), legJ = col(s.plate);
     for (int side = -1; side <= 1; side += 2)
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < std::ssize(kBase); ++i)
         {
             const int group = (i + (side > 0 ? 1 : 0)) % 2;
             const float ph  = a.gaitPhase + group * kPi + i * 0.2f;

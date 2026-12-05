@@ -5,6 +5,7 @@
 #include "SpiderShape.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -24,7 +25,7 @@ struct Style
 };
 
 // clang-format off
-const Style kStyles[spidershape::VARIANT_COUNT] = {
+constexpr Style kStyles[spidershape::VARIANT_COUNT] = {
     // giant spider: amber body with pale chevrons
     {Color(0.70f, 0.42f, 0.10f, 1), Color(0.55f, 0.32f, 0.09f, 1), Color(0.98f, 0.80f, 0.38f, 1),
      Color(0.30f, 0.19f, 0.07f, 1), Color(0.55f, 0.36f, 0.12f, 1), Color(1.0f, 0.25f, 0.15f, 1), 1.00f, 1.00f, 3.0f, false},
@@ -191,7 +192,7 @@ void draw(DrawNode* d, int variant, int pose, float t, float alpha)
     if (!d)
         return;
     d->clear();
-    const Style& s = kStyles[std::clamp(variant, 0, (int)VARIANT_COUNT - 1)];
+    const Style& s = kStyles[std::clamp(variant, 0, static_cast<int>(VARIANT_COUNT) - 1)];
     const Anim a   = animate(pose, std::max(t, 0.f), std::clamp(alpha, 0.f, 1.f));
     if (a.alpha <= 0.01f)
         return;
@@ -215,11 +216,11 @@ void draw(DrawNode* d, int variant, int pose, float t, float alpha)
     }
 
     // ---- legs (below the body)
-    static const float kBase[4] = {1.05f, 0.42f, -0.22f, -0.85f};  // right side, radians from +x
+    static constexpr std::array kBase{1.05f, 0.42f, -0.22f, -0.85f};  // right side, radians from +x
     const float L1 = 6.8f * s.legLen * sc, L2 = 8.4f * s.legLen * sc;
     const Color legC = p.col(s.leg), bandC = p.col(s.legBand), legDark = p.col(s.leg, 0.6f);
     for (int side = -1; side <= 1; side += 2)
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < std::ssize(kBase); ++i)
         {
             const int group  = (i + (side > 0 ? 1 : 0)) % 2;  // alternating tetrapod gait
             const float ph   = a.gaitPhase + group * kPi + i * 0.15f;

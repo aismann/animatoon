@@ -4,6 +4,7 @@
 #include "AntlionShape.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -13,14 +14,14 @@ namespace
 {
 constexpr float kPi = std::numbers::pi_v<float>;
 
-const Color kBody(0.66f, 0.52f, 0.32f, 1);     // sandy brown
-const Color kSpots(0.38f, 0.27f, 0.14f, 1);    // dark mottling
-const Color kHead(0.48f, 0.34f, 0.18f, 1);
-const Color kJaw(0.30f, 0.18f, 0.08f, 1);
-const Color kJawTip(0.80f, 0.42f, 0.16f, 1);
-const Color kLeg(0.42f, 0.30f, 0.16f, 1);
-const Color kBristle(0.30f, 0.21f, 0.10f, 1);
-const Color kEye(0.10f, 0.08f, 0.06f, 1);
+constexpr Color kBody(0.66f, 0.52f, 0.32f, 1);     // sandy brown
+constexpr Color kSpots(0.38f, 0.27f, 0.14f, 1);    // dark mottling
+constexpr Color kHead(0.48f, 0.34f, 0.18f, 1);
+constexpr Color kJaw(0.30f, 0.18f, 0.08f, 1);
+constexpr Color kJawTip(0.80f, 0.42f, 0.16f, 1);
+constexpr Color kLeg(0.42f, 0.30f, 0.16f, 1);
+constexpr Color kBristle(0.30f, 0.21f, 0.10f, 1);
+constexpr Color kEye(0.10f, 0.08f, 0.06f, 1);
 
 float clamp01(float x)
 {
@@ -191,9 +192,9 @@ void draw(DrawNode* d, int /*variant*/, int pose, float t, float alpha)
     }
 
     // ---- six short legs on the thorax (tripod gait)
-    static const float kBase[3] = {0.75f, 0.05f, -0.65f};
+    static constexpr std::array kBase{0.75f, 0.05f, -0.65f};
     for (int side = -1; side <= 1; side += 2)
-        for (int i = 0; i < 3; ++i)
+        for (int i = 0; i < std::ssize(kBase); ++i)
         {
             const int group = (i + (side > 0 ? 1 : 0)) % 2;
             const float ph  = a.gaitPhase + group * kPi;

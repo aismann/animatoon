@@ -19,24 +19,24 @@ constexpr float kPi = std::numbers::pi_v<float>;
 struct Rng
 {
     uint32_t s;
-    explicit Rng(uint32_t seed) : s(seed * 2654435761u + 0x9e3779b9u)
+    explicit constexpr Rng(uint32_t seed) : s(seed * 2654435761u + 0x9e3779b9u)
     {
         if (s == 0)
             s = 0x1234567u;
         for (int i = 0; i < 4; ++i)
             next();
     }
-    uint32_t next()
+    constexpr uint32_t next()
     {
         s ^= s << 13;
         s ^= s >> 17;
         s ^= s << 5;
         return s;
     }
-    float f() { return (next() >> 8) * (1.f / 16777216.f); }  // 0..1
-    float range(float a, float b) { return a + (b - a) * f(); }
-    int i(int n) { return n > 0 ? (int)(next() % (uint32_t)n) : 0; }
-    bool chance(float p) { return f() < p; }
+    constexpr float f() { return (next() >> 8) * (1.f / 16777216.f); }  // 0..1
+    constexpr float range(float a, float b) { return a + (b - a) * f(); }
+    constexpr int i(int n) { return n > 0 ? static_cast<int>(next() % static_cast<uint32_t>(n)) : 0; }
+    constexpr bool chance(float p) { return f() < p; }
 };
 
 struct Seg
@@ -105,7 +105,7 @@ void buildOrb(Builder& b, Rng& r, float W, float H, const Vec2& hub, bool tatter
 {
     const float m  = 1.5f;
     const float sz = std::min(W, H);
-    int n          = std::clamp((int)(7 + (W + H) / 32.f * 1.5f) + r.i(4), 9, 22);
+    int n          = std::clamp(static_cast<int>(7 + (W + H) / 32.f * 1.5f) + r.i(4), 9, 22);
     const float a0 = r.range(0.f, 2.f * kPi);
     std::vector<Vec2> end(n), edge(n);
     std::vector<float> brokenAt(n, 1.f);
@@ -179,7 +179,7 @@ void buildOrb(Builder& b, Rng& r, float W, float H, const Vec2& hub, bool tatter
         avgLen += end[i].distance(hub);
     avgLen /= n;
     const float spacing = r.range(2.9f, 3.8f) + sz / 160.f;
-    const int turns     = std::max(2, (int)((fe - fs) * avgLen / spacing));
+    const int turns     = std::max(2, static_cast<int>((fe - fs) * avgLen / spacing));
     const int steps     = turns * n;
     const float sagK    = r.range(0.03f, 0.07f);
     bool gap            = false;
@@ -203,7 +203,7 @@ void buildOrb(Builder& b, Rng& r, float W, float H, const Vec2& hub, bool tatter
         prev = p;
     }
     // dew drops on the spiral, maybe a wrapped prey
-    int drops = 3 + (int)(W * H / (32.f * 32.f)) * 2 + r.i(3);
+    int drops = 3 + static_cast<int>(W * H / (32.f * 32.f)) * 2 + r.i(3);
     for (int k = 0; k < drops; ++k)
     {
         int i   = r.i(n);
@@ -234,7 +234,7 @@ void buildCorner(Builder& b, Rng& r, float W, float H, const Vec2& hub)
     for (int k = 0; k < 4 && room[c] < most * 0.99f; ++k)
         c = (c + 1) % 4;
     const float base = c * 0.5f * kPi;  // fan from base to base + 90 degrees
-    int n            = std::clamp((int)(4 + (W + H) / 32.f) + r.i(3), 5, 14);
+    int n            = std::clamp(static_cast<int>(4 + (W + H) / 32.f) + r.i(3), 5, 14);
     std::vector<Vec2> end(n), edge(n);
     for (int i = 0; i < n; ++i)
     {
@@ -259,7 +259,7 @@ void buildCorner(Builder& b, Rng& r, float W, float H, const Vec2& hub)
     avgLen /= n;
     const float fs = 0.10f, fe = 0.95f;
     const float spacing = r.range(2.8f, 3.6f);
-    const int rows      = std::max(2, (int)((fe - fs) * avgLen / spacing));
+    const int rows      = std::max(2, static_cast<int>((fe - fs) * avgLen / spacing));
     const float sagK    = r.range(0.015f, 0.035f);
     for (int k = 0; k <= rows; ++k)
     {
@@ -270,7 +270,7 @@ void buildCorner(Builder& b, Rng& r, float W, float H, const Vec2& hub)
             b.sag(lerp(hub, end[i], f0), lerp(hub, end[i + 1], f1), hub, sagK, kSpiralW, 0);
         }
     }
-    int drops = 2 + (int)(W * H / (32.f * 32.f)) + r.i(3);
+    int drops = 2 + static_cast<int>(W * H / (32.f * 32.f)) + r.i(3);
     for (int k = 0; k < drops; ++k)
     {
         int i = r.i(n);

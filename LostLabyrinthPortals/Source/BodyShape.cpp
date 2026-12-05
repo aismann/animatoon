@@ -3,7 +3,10 @@
 // (skeleton of the grey strokes, smoothed and simplified), stroke width and grey come from the image too.
 #include "BodyShape.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <iterator>
+#include <span>
 
 using namespace ax;
 
@@ -18,7 +21,7 @@ struct Stroke
 };
 
 // clang-format off
-const Vec2 kPoints[] = {
+constexpr Vec2 kPoints[] = {
     {125.f, 248.f}, {127.f, 243.9f}, {127.8f, 241.f}, {128.2f, 228.f}, {130.f, 215.f}, {339.f, 372.f},
     {340.f, 371.f}, {341.f, 368.8f}, {342.f, 362.f}, {341.7f, 348.f}, {341.f, 345.2f}, {339.4f, 343.2f},
     {337.1f, 343.2f}, {335.f, 345.2f}, {334.2f, 348.f}, {333.5f, 354.9f}, {331.f, 359.f}, {354.f, 361.f},
@@ -114,7 +117,7 @@ const Vec2 kPoints[] = {
     {184.8f, 380.6f}, {188.f, 379.f}, {151.f, 214.f}, {154.8f, 219.f}, {157.f, 224.f}, {158.7f, 231.f},
     {159.5f, 242.f}, {163.f, 249.f}, {250.f, 673.f}, {252.f, 675.f},};
 
-const Stroke kStrokes[] = {
+constexpr Stroke kStrokes[] = {
     {0, 5, 3.4f, 205},
     {5, 12, 3.4f, 202},
     {17, 48, 3.4f, 187},
@@ -178,6 +181,16 @@ const Stroke kStrokes[] = {
     {554, 6, 3.4f, 191},
     {560, 2, 3.4f, 192},};
 // clang-format on
+
+// checked by the compiler: every stroke lies inside kPoints and has at least one segment
+static_assert(std::ranges::all_of(kStrokes, [](const Stroke& s) {
+    return s.count >= 2 && s.first + s.count <= std::size(kPoints);
+}));
+
+std::span<const Vec2> points(const Stroke& s)
+{
+    return std::span{kPoints}.subspan(s.first, s.count);
+}
 }  // namespace
 
 namespace bodyshape
@@ -192,9 +205,9 @@ void draw(DrawNode* d, bool background)
     {
         const float g = s.grey / 255.f;
         const Color c(g, g, 1.f, 1.f);
-        const Vec2* p = kPoints + s.first;
         // single segments with round ends: the round caps close the joints of the polyline smoothly
-        for (uint16_t i = 0; i + 1 < s.count; ++i)
+        const auto p = points(s);
+        for (size_t i = 0; i + 1 < p.size(); ++i)
             d->drawSegment(p[i], p[i + 1], s.thickness, c);
     }
 }
