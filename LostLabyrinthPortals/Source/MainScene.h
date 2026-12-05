@@ -60,7 +60,7 @@ private:
     {
         ax::DrawNode* node = nullptr;
         uint32_t seed = 0;
-        int style = -1, tilesW = 1, tilesH = 1, hubX = 0, hubY = 0;
+        int style = -1, tilesW = 1, tilesH = 1;
         float alpha = 1.f;
     };
     std::vector<WebSlot> _webs;

@@ -1187,7 +1187,7 @@ uint32_t new_web_seed()
 const map_web_struct* web_at(int x, int y)
 {
     for (auto& w : map_web)
-        if (!w.random && x >= w.left() && x < w.left() + w.width && y >= w.top() && y < w.top() + w.height)
+        if (!w.random && x >= w.left() && x < w.left() + w.span_w() && y >= w.top() && y < w.top() + w.span_h())
             return &w;
     return nullptr;
 }
@@ -1264,20 +1264,21 @@ void place_random_webs(map_struct& m)
         };
         std::vector<Spot> spots;
         int best = 0;
-        for (int y = y1; y + w.height - 1 <= y2; ++y)
-            for (int x = x1; x + w.width - 1 <= x2; ++x)
+        const int sw = w.span_w(), sh = w.span_h();  // fields touched (centred web)
+        for (int y = y1; y + sh - 1 <= y2; ++y)
+            for (int x = x1; x + sw - 1 <= x2; ++x)
             {
                 bool ok = true;
-                for (int yy = y; ok && yy < y + w.height; ++yy)
-                    for (int xx = x; ok && xx < x + w.width; ++xx)
+                for (int yy = y; ok && yy < y + sh; ++yy)
+                    for (int xx = x; ok && xx < x + sw; ++xx)
                         ok = web_free_field(m, xx, yy) && !(xx == current_character.xpos && yy == current_character.ypos);
                 if (!ok)
                     continue;
                 int score = 0;
-                for (int xx = x - 1; xx <= x + w.width; ++xx)
-                    score += web_anchor_field(m, xx, y - 1) + web_anchor_field(m, xx, y + w.height);
-                for (int yy = y; yy < y + w.height; ++yy)
-                    score += web_anchor_field(m, x - 1, yy) + web_anchor_field(m, x + w.width, yy);
+                for (int xx = x - 1; xx <= x + sw; ++xx)
+                    score += web_anchor_field(m, xx, y - 1) + web_anchor_field(m, xx, y + sh);
+                for (int yy = y; yy < y + sh; ++yy)
+                    score += web_anchor_field(m, x - 1, yy) + web_anchor_field(m, x + sw, yy);
                 spots.push_back({x, y, score});
                 best = imax(best, score);
             }
@@ -1294,7 +1295,7 @@ void place_random_webs(map_struct& m)
             continue;
         }
         const Spot& s = good[(size_t)rnd((int)good.size() - 1)];
-        w.xpos = s.x + w.hub_x(), w.ypos = s.y + w.hub_y(), w.random = 0;
+        w.xpos = s.x + w.width / 2, w.ypos = s.y + w.height / 2, w.random = 0;
         ++it;
     }
 }

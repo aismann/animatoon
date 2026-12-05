@@ -292,14 +292,13 @@ int resolveStyle(int style, uint32_t seed)
 {
     if (style >= 0 && style < STYLE_COUNT)
         return style;
-    // random: mostly orb webs
+    // random: orb or tattered web (both round around the centre); the corner fan only on request
     uint32_t h = seed * 2246822519u + 374761393u;
     h ^= h >> 15;
-    uint32_t k = h % 10;
-    return k < 5 ? STYLE_ORB : k < 8 ? STYLE_CORNER : STYLE_TATTERED;
+    return h % 10 < 7 ? STYLE_ORB : STYLE_TATTERED;
 }
 
-void draw(DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, int hubX, int hubY, float t, float alpha)
+void draw(DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, float t, float alpha)
 {
     d->clear();
     if (alpha <= 0.01f)
@@ -307,21 +306,10 @@ void draw(DrawNode* d, uint32_t seed, int style, int tilesW, int tilesH, int hub
     tilesW        = std::clamp(tilesW, 1, 16);
     tilesH        = std::clamp(tilesH, 1, 16);
     const float W = tilesW * kTile, H = tilesH * kTile;
-    const bool picked = style < 0 || style >= STYLE_COUNT;
-    style             = resolveStyle(style, seed);
+    style         = resolveStyle(style, seed);
 
-    // always spun from the centre of the hub tile (tile rows count from the top, DrawNode y goes up)
-    hubX = std::clamp(hubX, 0, tilesW - 1);
-    hubY = std::clamp(hubY, 0, tilesH - 1);
-    const Vec2 hub((hubX + 0.5f) * kTile, H - (hubY + 0.5f) * kTile);
-    if (picked && style == STYLE_CORNER)
-    {
-        // the fan only fills one quarter around the hub: pick it at random only if that quarter is big enough
-        float most = std::max(std::max((W - hub.x) * (H - hub.y), hub.x * (H - hub.y)),
-                              std::max(hub.x * hub.y, (W - hub.x) * hub.y));
-        if (most < 0.4f * W * H)
-            style = STYLE_ORB;
-    }
+    // always spun from the centre of the box = centre of the selected field
+    const Vec2 hub(W * 0.5f, H * 0.5f);
 
     Rng r(seed);
     Builder b;

@@ -278,8 +278,9 @@ struct map_struct
 
 // spider web over width x height fields (drawn with DrawNode, see WebShape.h), map XML:
 //   <web x="5" y="8" w="3" h="3" style="random" seed="1234"/>      fixed web, x/y = middle field: the web is
-//                                                                 spun from the centre of that field (hub), for an
-//                                                                 even size the extra field is right / below
+//                                                                 spun from the centre of that field (hub) and spreads
+//                                                                 evenly to all sides (w x h fields big; with an even
+//                                                                 size the outer fields are covered by half)
 //   <web random="yes" w="1-3" h="1-2" area="1,1,20,23"/>         position (and size range / seed) picked when the
 //                                                                 game loads the map; the savegame keeps the result
 // style: random (from the seed), orb, corner, tattered. seed 0 = new random seed. Webs are only decoration.
@@ -292,11 +293,12 @@ struct map_web_struct
     int style = -1;  // webshape::Style, -1 = from the seed
     int random = 0;  // position not chosen yet
     int area_x1 = -1, area_y1 = -1, area_x2 = -1, area_y2 = -1;  // where a random web may go (-1 = used part of the map)
-    // covered fields: left()..left()+width-1, top()..top()+height-1; hub field xpos/ypos = left()+hub_x()
-    int hub_x() const { return (width - 1) / 2; }
-    int hub_y() const { return (height - 1) / 2; }
-    int left() const { return xpos - hub_x(); }
-    int top() const { return ypos - hub_y(); }
+    // fields touched by the web: left()..left()+span_w()-1, top()..top()+span_h()-1 (centred on xpos / ypos);
+    // the drawn rect is width x height fields around the centre of field xpos / ypos
+    int left() const { return xpos - width / 2; }
+    int top() const { return ypos - height / 2; }
+    int span_w() const { return 2 * (width / 2) + 1; }
+    int span_h() const { return 2 * (height / 2) + 1; }
 };
 
 struct map_transformation_struct

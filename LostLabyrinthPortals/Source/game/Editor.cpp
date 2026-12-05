@@ -260,7 +260,7 @@ int items_at(int x, int y)
 map_web_struct* web_at_(int x, int y)
 {
     for (auto& w : map_web)
-        if (!w.random && x >= w.left() && x < w.left() + w.width && y >= w.top() && y < w.top() + w.height)
+        if (!w.random && x >= w.left() && x < w.left() + w.span_w() && y >= w.top() && y < w.top() + w.span_h())
             return &w;
     return nullptr;
 }
@@ -1418,8 +1418,8 @@ void clamp_web(map_web_struct& w)
     if (!w.random)
     {
         // x / y is the middle field (hub): keep all covered fields on the map
-        w.xpos = imax(w.hub_x(), imin(MAP_DIMENSION_X - w.width + w.hub_x(), w.xpos));
-        w.ypos = imax(w.hub_y(), imin(MAP_DIMENSION_Y - w.height + w.hub_y(), w.ypos));
+        w.xpos = imax(w.width / 2, imin(MAP_DIMENSION_X - 1 - w.width / 2, w.xpos));
+        w.ypos = imax(w.height / 2, imin(MAP_DIMENSION_Y - 1 - w.height / 2, w.ypos));
     }
 }
 
@@ -1687,7 +1687,7 @@ void draw_editor(int hx, int hy, int pal_hover)
         if (it.xpos >= g_vx && it.xpos < g_vx + VIEW && it.ypos >= g_vy && it.ypos < g_vy + VIEW)
             draw_item_icon(it.type, (it.xpos - g_vx) * 32.f, (it.ypos - g_vy) * 32.f);
     for (auto& w : map_web)
-        if (!w.random && w.left() + w.width > g_vx && w.left() < g_vx + VIEW && w.top() + w.height > g_vy &&
+        if (!w.random && w.left() + w.span_w() > g_vx && w.left() < g_vx + VIEW && w.top() + w.span_h() > g_vy &&
             w.top() < g_vy + VIEW)
             draw_web(w, (w.left() - g_vx) * 32.f, (w.top() - g_vy) * 32.f);
     for (auto& m : monster)

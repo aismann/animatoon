@@ -464,7 +464,7 @@ void MainScene::animateWebs()
     for (size_t i = 0; i < _webUsed; ++i)
     {
         const auto& w = _webs[i];
-        webshape::draw(w.node, w.seed, w.style, w.tilesW, w.tilesH, w.hubX, w.hubY, t, w.alpha);
+        webshape::draw(w.node, w.seed, w.style, w.tilesW, w.tilesH, t, w.alpha);
     }
 }
 
@@ -599,8 +599,6 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             slot.style  = c.sheet;
             slot.tilesW = c.sw;
             slot.tilesH = c.sh;
-            slot.hubX   = c.variant;
-            slot.hubY   = c.pose;
             slot.alpha  = c.alpha / 255.f;
             auto* n     = slot.node;
             n->setVisible(true);
