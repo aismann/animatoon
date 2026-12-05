@@ -706,9 +706,11 @@ void MainScene::animateWebs()
             const int index        = std::clamp((int)(u * frames), 0, frames - 1);
             const uint32_t seed    = w.seed;
             const int style        = w.style;
-            baked = _baked.get(ShapeSpriteCache::makeKey(2, seed, style, tw, th, (int)(scale * 4.f)), frames, index,
-                               size, kWebPad, scale, [=](DrawNode* d, int frame) {
-                                   webshape::draw(d, seed, style, tw, th, frame * webshape::kLoop / frames, 1.f);
+            const int thick        = w.thickness;
+            baked = _baked.get(ShapeSpriteCache::makeKey(2, seed, style, tw, th, thick, (int)(scale * 4.f)), frames,
+                               index, size, kWebPad, scale, [=](DrawNode* d, int frame) {
+                                   webshape::draw(d, seed, style, tw, th, frame * webshape::kLoop / frames, 1.f, 0.f,
+                                                  0.f, thick);
                                });
         }
         if (baked)
@@ -724,7 +726,7 @@ void MainScene::animateWebs()
         }
         else
         {
-            webshape::draw(w.node, w.seed, w.style, w.tilesW, w.tilesH, t, w.alpha);
+            webshape::draw(w.node, w.seed, w.style, w.tilesW, w.tilesH, t, w.alpha, 0.f, 0.f, w.thickness);
             w.node->setVisible(true);
             w.sprite->setVisible(false);
         }
@@ -914,6 +916,7 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             slot.style  = c.sheet;
             slot.tilesW = c.sw;
             slot.tilesH = c.sh;
+            slot.thickness = c.variant;
             slot.alpha  = c.alpha / 255.f;
             slot.sx     = c.w / (c.sw * webshape::kTile);
             slot.sy     = c.h / (c.sh * webshape::kTile);

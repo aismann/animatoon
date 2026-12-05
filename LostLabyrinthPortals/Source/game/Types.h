@@ -290,6 +290,8 @@ struct map_struct
 //                                                                 is centred on that point.
 //   <web random="yes" w="1-3" h="1-2" area="1,1,20,23"/>         position (and size range / seed) picked when the
 //                                                                 game loads the map; the savegame keeps the result
+//   thickness="medium"                                            thread thickness: thin, medium (default), thick, or
+//                                                                 random (picked on load, default for random webs)
 // style: random (from the seed), orb, corner, tattered. seed 0 = new random seed. Webs are only decoration.
 struct map_web_struct
 {
@@ -300,6 +302,7 @@ struct map_web_struct
     int anchor_x = 0, anchor_y = 0;  // hub on field xpos / ypos: -1 left / top, 0 centre, 1 right / bottom edge
     int anchor_random = 0;           // anchor picked by the game when it loads the map
     int style = -1;  // webshape::Style, -1 = from the seed
+    int thickness = 1;  // threads: 0 thin, 1 medium, 2 thick, -1 = picked at random when the game loads the map
     int random = 0;  // position not chosen yet
     int area_x1 = -1, area_y1 = -1, area_x2 = -1, area_y2 = -1;  // where a random web may go (-1 = used part of the map)
     // The drawn rect is width x height fields, centred on the anchor point of field xpos / ypos. In half fields from

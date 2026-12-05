@@ -79,6 +79,7 @@ private:
         uint32_t seed = 0;
         float sx = 1, sy = 1;          // design units per web unit
         int style = -1, tilesW = 1, tilesH = 1;
+        int thickness = 1;             // threads 0 thin, 1 medium, 2 thick
         float alpha = 1.f;
     };
     std::vector<WebSlot> _webs;

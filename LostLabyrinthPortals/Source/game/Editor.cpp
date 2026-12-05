@@ -82,6 +82,7 @@ int g_vx = -1, g_vy = -1;   // map field in the top left corner of the view
 int g_cx = 6, g_cy = 6;     // selected field (yellow frame), test games start here
 bool g_grid = false;
 int g_web_w = 2, g_web_h = 2, g_web_style = -1;  // size / style of new webs (web tool)
+int g_web_thick = 1;                             // thread thickness of new webs: 0 thin, 1 medium, 2 thick
 int g_web_ax = 0, g_web_ay = 0;                  // point of the clicked field the middle of new webs sits on
 
 enum Tool
@@ -1400,6 +1401,25 @@ std::string web_style_text(int style)
     }
     return T("random", "zufällig");
 }
+std::string web_thickness_text(int thickness)
+{
+    switch (thickness)
+    {
+    case 0: return T("thin", "dünn");
+    case 1: return T("medium", "mittel");
+    case 2: return T("thick", "dick");
+    }
+    return T("random", "zufällig");
+}
+// thin -> medium -> thick (-> random, only where allowed) -> thin
+int next_web_thickness(int thickness, bool allow_random)
+{
+    if (thickness < 0)
+        return 0;
+    if (thickness >= 2)
+        return allow_random ? -1 : 0;
+    return thickness + 1;
+}
 int next_web_style(int style)
 {
     return style >= 2 ? -1 : style + 1;
@@ -1487,6 +1507,8 @@ void web_screen(map_web_struct* w)
         }
         v.push_back(paction(T("Style: ", "Stil: ") + web_style_text(w->style),
                             [w]() { w->style = next_web_style(w->style); }));
+        v.push_back(paction(T("Thread thickness: ", "Fadendicke: ") + web_thickness_text(w->thickness),
+                            [w]() { w->thickness = next_web_thickness(w->thickness, w->random != 0); }));
         add_anchor_props(v, w->anchor_x, w->anchor_y, &w->anchor_random, fix);
         v.push_back(header(T("Shape", "Form")));
         v.push_back(pint(T("Seed (shape, 0 = random in the game)", "Seed (Form, 0 = zufällig im Spiel)"), &w->seed));
@@ -1518,6 +1540,8 @@ void webs_screen()
         v.push_back(pint(T("Height (fields)", "Höhe (Felder)"), &g_web_h, fix));
         v.push_back(paction(T("Style: ", "Stil: ") + web_style_text(g_web_style),
                             []() { g_web_style = next_web_style(g_web_style); }));
+        v.push_back(paction(T("Thread thickness: ", "Fadendicke: ") + web_thickness_text(g_web_thick),
+                            []() { g_web_thick = next_web_thickness(g_web_thick, false); }));
         add_anchor_props(v, g_web_ax, g_web_ay, nullptr, nullptr);
         v.push_back(paction(T("+ New random web (placed when the game loads the map)",
                               "+ Neues Zufallsnetz (wird beim Laden im Spiel platziert)"),
@@ -1526,6 +1550,7 @@ void webs_screen()
                                 w.random = 1, w.width = 1, w.width_max = std::max(1, g_web_w);
                                 w.height = 1, w.height_max = std::max(1, g_web_h);
                                 w.style  = g_web_style;
+                                w.thickness = -1;
                                 clamp_web(w);
                                 map_web.push_back(w);
                                 web_screen(&map_web.back());
@@ -1580,6 +1605,7 @@ void web_click(int x, int y, int mx, int my)
     map_web_struct w;
     w.xpos = x, w.ypos = y, w.width = g_web_w, w.height = g_web_h, w.style = g_web_style;
     w.anchor_x = g_web_ax, w.anchor_y = g_web_ay;
+    w.thickness = g_web_thick;
     w.seed = (int)(new_web_seed() & 0x7fffffff);
     clamp_web(w);
     map_web.push_back(w);
@@ -1951,7 +1977,8 @@ void draw_editor(int hx, int hy, int pal_hover)
             p.setFont(pb::FONT_SMALL);
             p.text(PX, B_WEBS.y + 28,
                    shorten_text(T("New web: ", "Neues Netz: ") + str(g_web_w) + " x " + str(g_web_h) + ", " +
-                                    anchor_text(g_web_ax, g_web_ay) + ", " + web_style_text(g_web_style),
+                                    anchor_text(g_web_ax, g_web_ay) + ", " + web_style_text(g_web_style) + ", " +
+                                    web_thickness_text(g_web_thick),
                                 216),
                    0xffffff);
             p.text(PX, B_WEBS.y + 42,

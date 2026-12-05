@@ -193,6 +193,8 @@ void save_map(map_struct& m, const std::string& path);
 std::string web_style_name(int style);
 std::string web_anchor_name(const map_web_struct& w);  // "center", "top_left" ... or "random"
 void web_anchor_from_name(const std::string& s, map_web_struct& w);
+std::string web_thickness_name(int thickness);  // "thin", "medium", "thick", "random"
+int web_thickness_from_name(const std::string& s);
 int web_style_from_name(const std::string& s);
 uint32_t new_web_seed();
 void place_random_webs(map_struct& m);

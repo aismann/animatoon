@@ -238,7 +238,7 @@ void draw_web(const map_web_struct& w, float x, float y, int alpha)
 {
     // x, y = top left of field left() / top(); the rect may start half a field further in (anchor, size)
     P().web((uint32_t)w.seed, w.style, w.width, w.height, x + w.rect_x(), y + w.rect_y(), w.width * 32.f,
-            w.height * 32.f, alpha);
+            w.height * 32.f, alpha, std::clamp(w.thickness, 0, 2));
 }
 
 void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)

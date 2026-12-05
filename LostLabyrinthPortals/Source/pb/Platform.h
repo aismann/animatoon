@@ -97,7 +97,8 @@ struct Cmd
         Text,
         Shape,    // vector graphic drawn by MainScene with an ax::DrawNode, id in `sheet` (see ShapeId)
         Creature,  // animated DrawNode monster, kind in `sheet` (CreatureId), animated by MainScene every frame
-        Web        // spider web (DrawNode, see WebShape.h): style in `sheet`, seed in `poseStart`, size in tiles in sw x sh
+        Web        // spider web (DrawNode, see WebShape.h): style in `sheet`, seed in `poseStart`, size in tiles in sw x sh,
+                   // thread thickness (0..2) in `variant`
     };
     using enum Type;  // Cmd::Blit etc. still work, but Type no longer converts to int by accident
     Type type     = Box;
@@ -251,7 +252,9 @@ public:
     // spider web over tilesW x tilesH map tiles into the rect x,y,w,h (style: webshape::Style, -1 = from the seed),
     // see Cmd::Web
     // the web is spun from the centre of the rect
-    void web(uint32_t seed, int style, int tilesW, int tilesH, float x, float y, float w, float h, int alpha = 255);
+    // thickness of the threads: 0 thin, 1 medium, 2 thick
+    void web(uint32_t seed, int style, int tilesW, int tilesH, float x, float y, float w, float h, int alpha = 255,
+             int thickness = 1);
     void text(float x, float y, const std::string& s, uint32_t fg, uint32_t bg = 0, int alpha = 255);
     void setFont(int font) { _font = font; }
     float textWidth(std::string_view s) const;

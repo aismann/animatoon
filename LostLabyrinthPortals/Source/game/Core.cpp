@@ -1043,6 +1043,8 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
                     w.seed = (int)(val(v));
                 else if (k == "anchor")
                     web_anchor_from_name(v, w);
+                else if (k == "thickness")
+                    w.thickness = web_thickness_from_name(v);
                 else if (k == "style")
                     w.style = web_style_from_name(v);
                 else if (k == "random")
@@ -1067,6 +1069,8 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
                 w.random = 1;
             if (w.random && !n->attr("anchor"))
                 w.anchor_random = 1;  // random webs: the 9 points on the field at random too
+            if (w.random && !n->attr("thickness"))
+                w.thickness = -1;  // ... and the thickness
             map_web.push_back(w);
         }
         else if (n->name == "dungeon")
@@ -1158,6 +1162,7 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
                     w.style      = web_style_from_name(c->attrOr("style"));
                     w.seed       = (int)val(c->attrOr("seed", "0"));
                     web_anchor_from_name(c->attrOr("anchor", w.random ? "random" : "center"), w);
+                    w.thickness  = web_thickness_from_name(c->attrOr("thickness", "random"));
                     if (c->attr("x") && c->attr("y") && c->attrOr("random") != "yes")
                     {
                         w.random = 0;
@@ -1218,6 +1223,28 @@ void web_anchor_from_name(const std::string& s, map_web_struct& w)
         for (int x = 0; x < 3; ++x)
             if (v == kWebAnchors[y][x])
                 w.anchor_x = x - 1, w.anchor_y = y - 1;
+}
+
+std::string web_thickness_name(int thickness)
+{
+    switch (thickness)
+    {
+    case 0: return "thin";
+    case 1: return "medium";
+    case 2: return "thick";
+    }
+    return "random";
+}
+int web_thickness_from_name(const std::string& s)
+{
+    std::string v = pb::lcase(pb::trim(s));
+    if (v == "thin" || v == "0" || v == "duenn" || v == "dünn")
+        return 0;
+    if (v == "thick" || v == "2" || v == "dick")
+        return 2;
+    if (v == "random" || v == "-1" || v == "zufaellig" || v == "zufällig")
+        return -1;
+    return 1;  // medium (also for unknown values)
 }
 
 uint32_t new_web_seed()
@@ -1285,6 +1312,8 @@ void place_random_webs(map_struct& m)
         map_web_struct& w = *it;
         if (w.seed == 0)
             w.seed = (int)(new_web_seed() & 0x7fffffff);
+        if (w.thickness < 0)
+            w.thickness = rnd(2);
         if (w.anchor_random)
         {
             w.anchor_x      = rnd(2) - 1;
@@ -1456,6 +1485,7 @@ void save_map(map_struct& m, const std::string& path)
         if (w.seed != 0)
             n->set("seed", str(w.seed));
         n->set("anchor", web_anchor_name(w));
+        n->set("thickness", web_thickness_name(w.thickness));
         if (w.random && w.area_x1 >= 0)
             n->set("area", str(w.area_x1) + "," + str(w.area_y1) + "," + str(w.area_x2) + "," + str(w.area_y2));
     }
