@@ -7,7 +7,7 @@ Alle Änderungen auf dem Branch `claude/LostLabyrinthPortals` (aismann/animatoon
 ## 06.12.2026
 
 ### Ameise und Ameisenkönigin
-- **3D-Ameise** (`Ant3DShape`, ANTHASH): Kopf mit Kiefern und geknickten Fühlern, Brust, Taille, großer Hinterleib mit Bändern und sechs lange Beine. Die Ameise tastet mit den Fühlern, läuft im Dreibein-Gang, richtet sich zum Angriff auf, schnappt mit den Kiefern und biegt den Hinterleib nach vorn (Säure). Beim Tod dreht sie sich auf den Rücken.
+- **3D-Ameise** (`Ant3DShape`, 16348d3): Kopf mit Kiefern und geknickten Fühlern, Brust, Taille, großer Hinterleib mit Bändern und sechs lange Beine. Die Ameise tastet mit den Fühlern, läuft im Dreibein-Gang, richtet sich zum Angriff auf, schnappt mit den Kiefern und biegt den Hinterleib nach vorn (Säure). Beim Tod dreht sie sich auf den Rücken.
   - Riesenameise (Typ 68, bisher nur Sprite) wird mit „3D-Modelle“ zur 3D-Ameise.
   - Neuer Typ 78 **Ameisenkönigin** („ant3d|queen“): größer, dunkel mit goldenen Augen, riesiger Hinterleib und vier durchsichtige Flügel. Sie ist immer 3D.
   - Hidden Valley: Ameisennest mit der Königin bei 17,20 und drei Riesenameisen.
