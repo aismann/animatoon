@@ -634,6 +634,7 @@ void character_info_screen()
     // body outline: DrawNode vector graphic (BodyShape.cpp) instead of graphics/Body.png,
     // same place and size as the old blit (quarter of the 379 x 811 image)
     p.shape(pb::SHAPE_BODY, 410, 100, pb::BODY_SHAPE_W / 4, pb::BODY_SHAPE_H / 4);
+    draw_equipment_on_body(410, 100, pb::BODY_SHAPE_W / 4, pb::BODY_SHAPE_H / 4);  // what is worn / held where
     draw_exit_button();
 }
 
@@ -1083,6 +1084,8 @@ int character_damage_buffer(int damage)
 
 void character_takes_damage(int value, const std::string& game_end_message)
 {
+    if (value > 0)
+        ++damage_taken_counter;  // stops auto-walk and a held E
     for (int i = 1; i < MAX_NUMBER_OF_ABILITIES; ++i)
         if (ability_db[i].modify_per_point_of_damage != 0)
             modify_attribute(i, value * ability_db[i].modify_per_point_of_damage);

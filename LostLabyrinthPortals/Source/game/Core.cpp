@@ -60,6 +60,16 @@ void set_save_dir(const std::string& dir)
     pb::makeDirs(P().writeRoot() + "/" + g_save_dir);
 }
 
+std::string save_slot_dir(int slot)
+{
+    return slot <= 1 ? std::string("savegame") : "savegame_" + str(slot);
+}
+
+std::string tr(const char* en, const char* de)
+{
+    return preferences.language == "Deutsch" ? de : en;
+}
+
 const std::string& save_dir()
 {
     return g_save_dir;
@@ -204,7 +214,10 @@ void load_preferences()
             preferences.draw_mode = pb::drawModeFromName(a.second);
         else if (a.first == "sprite_filter")
             preferences.sprite_filter = pb::spriteFilterFromName(a.second);
+        else if (a.first == "save_slot")
+            preferences.save_slot = std::clamp((int)val(a.second), 1, MAX_SAVE_SLOTS);
     }
+    set_save_dir(save_slot_dir(preferences.save_slot));
     P().setControllerVisible(preferences.touch_controller != 0);
     P().setDrawMode(preferences.draw_mode);
     P().setSpriteFilter(preferences.sprite_filter);
@@ -227,6 +240,7 @@ void save_preferences()
     d.root->set("stack_items", preferences.stack_items ? "yes" : "no");
     d.root->set("draw_mode", std::string(pb::drawModeName(preferences.draw_mode)));
     d.root->set("sprite_filter", std::string(pb::spriteFilterName(preferences.sprite_filter)));
+    d.root->set("save_slot", str(preferences.save_slot));
     d.save(P().writeRoot() + "/config/preferences.xml");
 }
 
@@ -820,6 +834,47 @@ void reset_map(map_struct& m)
     m.powers.clear();
 }
 
+// ================================================================ automap (seen fields)
+// one bit per field, row by row, as hex digits (4 fields per digit); empty when nothing was seen
+static std::string encode_automap(const map_struct& m)
+{
+    static const char* hex = "0123456789abcdef";
+    std::string out;
+    bool any = false;
+    for (size_t i = 0; i < m.mapfield.size(); i += 4)
+    {
+        int v = 0;
+        for (size_t b = 0; b < 4 && i + b < m.mapfield.size(); ++b)
+            if (m.mapfield[i + b].seen)
+                v |= 1 << b;
+        any = any || v != 0;
+        out += hex[v];
+    }
+    return any ? out : std::string();
+}
+
+static void decode_automap(map_struct& m, const std::string& s)
+{
+    for (size_t i = 0; i < s.size(); ++i)
+    {
+        const char c = s[i];
+        const int v  = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : 0;
+        for (size_t b = 0; b < 4 && i * 4 + b < m.mapfield.size(); ++b)
+            m.mapfield[i * 4 + b].seen = (v >> b) & 1;
+    }
+}
+
+void set_map_seen(map_struct& m, int x, int y)
+{
+    if (in_map(x, y))
+        fld(m, x, y).seen = 1;
+}
+
+int read_map_seen(const map_struct& m, int x, int y)
+{
+    return in_map(x, y) ? fld(m, x, y).seen : 0;
+}
+
 // ================================================================ load / save
 // powers="..." of the <dungeon map_filename="prefix"> entry in one of the shipped maps (for savegames
 // written before dungeons carried "powers")
@@ -872,6 +927,8 @@ void load_map(map_struct& m, const std::string& path, bool load_tileset_)
             m.lighting = (int)val(v);
         else if (k == "powers")
             m.powers = v;
+        else if (k == "automap")
+            decode_automap(m, v);
     }
     if (m.powers.empty())
     {
@@ -1403,6 +1460,8 @@ void save_map(map_struct& m, const std::string& path)
         mn->set("powers", m.powers);
     if (m.visited)
         mn->set("visited", "yes");
+    if (const std::string am = encode_automap(m); !am.empty())
+        mn->set("automap", am);
     for (int y = 0; y < MAP_DIMENSION_Y; ++y)
         for (int x = 0; x < MAP_DIMENSION_X; ++x)
         {

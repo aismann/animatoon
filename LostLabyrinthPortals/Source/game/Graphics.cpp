@@ -1,13 +1,18 @@
 // graphics.pb and menu.pb
 #include "game/Game.h"
+#include "pb/Xml.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <ctime>
+#include <filesystem>
 
 namespace ll
 {
 
 using pb::str;
+using pb::XmlDoc;
 
 // ================================================================ sprites
 void load_sprites()
@@ -233,6 +238,7 @@ void message(const std::string& line1,
     message_.tile_type   = tile_type;
     message_.start_time  = P().elapsedMs();
     message_.display_for = (uint32_t)display_for;
+    log_message(line1, line2, color);
 }
 
 void draw_web(const map_web_struct& w, float x, float y, int alpha)
@@ -245,6 +251,8 @@ void draw_web(const map_web_struct& w, float x, float y, int alpha)
 void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)
 {
     auto& p = P();
+    if (&map == &current_map)
+        update_automap_seen();  // what is lit now goes onto the automap (M)
     for (int y = -1; y <= 12; ++y)
         for (int x = -1; x <= 12; ++x)
         {
@@ -1039,6 +1047,140 @@ void text_screen(int title_msg, int text_msg)
     }
 }
 
+// ---------------------------------------------------------------- savegame slots
+struct slot_info
+{
+    bool used = false;
+    std::string text;  // "Hidden Valley - 06.12.2026 12:31" or "empty"
+};
+
+slot_info read_slot_info(int slot)
+{
+    namespace fs = std::filesystem;
+    slot_info si;
+    const std::string dir  = P().writeRoot() + "/" + save_slot_dir(slot) + "/";
+    const std::string file = dir + "character.xml";
+    std::error_code ec;
+    if (!fs::exists(file, ec))
+    {
+        si.text = tr("empty", "leer");
+        return si;
+    }
+    si.used = true;
+    std::string where;
+    XmlDoc c;
+    if (c.load(file) && c.root)
+    {
+        const std::string map_file = c.root->attrOr("map_filename");
+        XmlDoc m;
+        if (!map_file.empty() && m.load(dir + map_file) && m.root)
+            where = m.root->attrOr("name");
+        if (where.empty())
+            where = map_file;
+        if (const std::string name = c.root->attrOr("name"); !name.empty())
+            where = name + ", " + where;
+    }
+    const auto t = fs::last_write_time(file, ec);
+    if (!ec)
+    {
+        // file_clock -> system_clock -> local time (std::localtime: game thread only)
+        const auto sys = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+            std::chrono::file_clock::to_sys(t));
+        const std::time_t tt = std::chrono::system_clock::to_time_t(sys);
+        char when[32]        = {};
+        if (const std::tm* lt = std::localtime(&tt))
+            std::strftime(when, sizeof when, "%d.%m.%Y %H:%M", lt);
+        where += (where.empty() ? "" : " - ") + std::string(when);
+    }
+    si.text = where;
+    return si;
+}
+
+// Choose the savegame slot (1..MAX_SAVE_SLOTS). "Continue" / "New game" then use that slot.
+void save_slot_screen_impl()
+{
+    auto& p = P();
+    std::vector<slot_info> info;
+    for (int i = 1; i <= MAX_SAVE_SLOTS; ++i)
+        info.push_back(read_slot_info(i));
+    const int row_x = 80, row_w = 480, row_h = 34, row_y0 = 90, row_step = 46;
+    const int back  = MAX_SAVE_SLOTS;  // index of the back button
+    int selected = preferences.save_slot - 1, last_mx = -1, last_my = -1;
+    bool leave = false, key_lock = p.keyPushed(pb::K_ALL);
+    auto row_rect = [&](int r, int& x, int& y, int& w, int& h) {
+        if (r == back)
+            return back_button_rect(x, y, w, h);
+        x = row_x, y = row_y0 + r * row_step, w = row_w, h = row_h;
+    };
+    auto choose = [&](int r) {
+        if (r < back)
+        {
+            preferences.save_slot = r + 1;
+            set_save_dir(save_slot_dir(preferences.save_slot));
+            save_preferences();
+        }
+        leave = true;
+    };
+    p.takeClick();
+    while (!leave)
+    {
+        p.examineKeyboard();
+        int mx = p.mouseX(), my = p.mouseY(), hover = -1;
+        for (int r = 0; r <= back; ++r)
+        {
+            int x, y, w, h;
+            row_rect(r, x, y, w, h);
+            if (point_in(mx, my, x, y, w, h))
+                hover = r;
+        }
+        if (hover >= 0 && (mx != last_mx || my != last_my))
+            selected = hover;
+        last_mx = mx, last_my = my;
+        if (p.takeClick() && hover >= 0)
+            choose(hover);
+        if (p.keyReleased(pb::K_ESCAPE) || p.keyReleased(pb::K_BACKSPACE))
+            leave = true;
+        if (!key_lock)
+        {
+            if (p.keyPushed(pb::K_UP))
+                selected = (selected + back) % (back + 1), key_lock = true;
+            else if (p.keyPushed(pb::K_DOWN))
+                selected = (selected + 1) % (back + 1), key_lock = true;
+            else if (p.keyPushed(pb::K_RETURN) || p.keyPushed(pb::K_SPACE))
+                choose(selected), key_lock = true;
+        }
+        if (p.keyReleased(pb::K_ALL))
+            key_lock = false;
+        if (leave)
+            break;
+
+        draw_standard_frame(message_list[MESSAGE_MENU_SPLASH_SAVE_SLOT]);
+        p.setFont(pb::FONT_DEFAULT);
+        for (int r = 0; r < back; ++r)
+        {
+            int x, y, w, h;
+            row_rect(r, x, y, w, h);
+            const bool sel = r == selected;
+            draw_button(x, y, w, h, sel);
+            const uint32_t c = sel ? kBlack : kMenuColor;
+            const float ty   = y + (h - 16) / 2.f;
+            std::string label = tr("Slot ", "Platz ") + str(r + 1) + (r + 1 == preferences.save_slot ? " *" : "");
+            p.text(x + 14.f, ty, label, c);
+            p.setFont(pb::FONT_SMALL);
+            p.text(x + 110.f, ty + 2, shorten_text(info[(size_t)r].text, w - 124),
+                   sel ? kBlack : (info[(size_t)r].used ? rgb(255, 200, 125) : rgb(140, 140, 140)));
+            p.setFont(pb::FONT_DEFAULT);
+        }
+        p.setFont(pb::FONT_SMALL);
+        const std::string hint = tr("* = slot in use. Continue / New game use the chosen slot.",
+                                    "* = aktiver Platz. Weiter / Neues Spiel nutzen den gewählten Platz.");
+        p.text(320 - p.textWidth(hint) / 2, row_y0 + back * row_step + 4.f, hint, rgb(160, 160, 160));
+        p.setFont(pb::FONT_DEFAULT);
+        draw_back_button(selected == back);
+        p.flip();
+    }
+}
+
 // Music on/off, sound effects on/off, language. Changes are saved at once.
 // Keys: Up/Down select, Left/Right/Return/Space change, Esc back. Mouse/touch: click or tap a row to change it.
 void settings_screen()
@@ -1187,6 +1329,11 @@ void settings_screen()
 }
 }  // namespace
 
+void save_slot_screen()
+{
+    save_slot_screen_impl();
+}
+
 static std::string main_menu_once(int& remembered_entry)
 {
     auto& p = P();
@@ -1196,6 +1343,7 @@ static std::string main_menu_once(int& remembered_entry)
     if (pb::fileSize(save_path("character.xml")) > 0)
         add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_CONTINUE_GAME]);
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_NEW_GAME]);
+    add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_SAVE_SLOT]);
 #endif
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_SETTINGS]);
 #ifdef BUILD_MAPEDITOR
@@ -1294,6 +1442,10 @@ std::string main_menu()
             return chosen;
         if (chosen == message_list[MESSAGE_MENU_SPLASH_SETTINGS])
             settings_screen();
+#ifdef BUILD_GAME
+        else if (chosen == message_list[MESSAGE_MENU_SPLASH_SAVE_SLOT])
+            save_slot_screen();
+#endif
 #ifdef BUILD_MAPEDITOR
         else if (chosen == message_list[MESSAGE_MENU_SPLASH_EDITOR])
         {

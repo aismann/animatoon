@@ -38,8 +38,8 @@ struct RadialEntry
 const RadialEntry kRadial[] = {
     {pb::letterKey('P'), "P", "Pick up"},     {pb::letterKey('I'), "I", "Inventory"},
     {pb::letterKey('E'), "E", "End turn"},    {pb::letterKey('U'), "U", "Use power"},
-    {pb::letterKey('C'), "C", "Character"}, /*  {pb::K_A, "A", "A key"},*/
-   /* {pb::K_SPACE, "Spc", "Space key"}, */          {pb::K_ESCAPE, "Esc", "Main menu"},
+    {pb::letterKey('C'), "C", "Character"},   {pb::letterKey('M'), "M", "Map"},
+    {pb::letterKey('L'), "L", "Message log"}, {pb::K_ESCAPE, "Esc", "Main menu"},
     {pb::K_RETURN, "OK", "OK / continue"},
 };
 constexpr int kRadialCount   = static_cast<int>(std::size(kRadial));
@@ -246,6 +246,16 @@ void game_main()
     uint32_t mouse_walk_start = 0;  // elapsedMs() when that click/touch went down
     int radial_key = 0;             // key chosen in the circle menu, handled in the next iteration
     uint32_t e_repeat_at = 0;       // E held down: elapsedMs() when it ends the next turn (0 = E not held)
+    int e_hold_monsters = 0, e_hold_damage = 0;  // visible monsters / damage counter when E was pressed
+    // auto-walk to a clicked field (path from find_walk_path); stops on a key, a click, a new monster or damage
+    std::vector<std::pair<int, int>> walk_path;
+    size_t walk_next     = 0;
+    int walk_monsters    = 0, walk_damage = 0;
+    std::string walk_map;  // map the path belongs to (a portal ends the walk)
+    auto stop_walk       = [&]() {
+        walk_path.clear();
+        walk_next = 0;
+    };
 
     try
     {
@@ -274,7 +284,7 @@ void game_main()
                 {
                     // test game over (ESC or death): back into the level editor, the real savegame is used again
                     editor_test_running = 0;
-                    set_save_dir("savegame");
+                    set_save_dir(save_slot_dir(preferences.save_slot));
 #ifdef BUILD_MAPEDITOR
                     choice = level_editor(true) ? EDITOR_TEST_CHOICE : main_menu();
 #else
@@ -298,6 +308,7 @@ void game_main()
                     if (program_ends == 0)
                     {
                         delete_savegame();
+                        clear_message_log();
                         init_character(current_character);
                         experience(3, 1);
                         character_gets_starting_equipment();
@@ -372,6 +383,34 @@ void game_main()
             }
             else if (mouse_walk && p.mouseLeft() && p.elapsedMs() - mouse_walk_start >= kMouseRepeatMs)
                 mouse_step = true;
+            // a key ends the auto-walk (arrow keys then steer as usual)
+            if (!walk_path.empty() && p.keyPushed(pb::K_ALL))
+                stop_walk();
+            // click on a field further away than one step: walk there along the shortest known path
+            if (clicked && game_paused == 0 && dx == 0 && dy == 0)
+            {
+                stop_walk();
+                const int mx = p.mouseX(), my = p.mouseY();
+                if (mx >= 0 && mx < 13 * 32 && my >= 0 && my < 13 * 32)
+                {
+                    const int tx = current_character.xpos + mx / 32 - 6, ty = current_character.ypos + my / 32 - 6;
+                    if (std::abs(tx - current_character.xpos) + std::abs(ty - current_character.ypos) > 1)
+                    {
+                        walk_path = find_walk_path(tx, ty);
+                        if (!walk_path.empty())
+                        {
+                            walk_next     = 0;
+                            walk_monsters = visible_monster_count();
+                            walk_damage   = damage_taken_counter;
+                            walk_map      = current_map.filename;
+                            mouse_walk    = 0;  // no extra step towards the pointer
+                            mouse_step    = false;
+                        }
+                    }
+                }
+            }
+            if (!walk_path.empty())
+                mouse_step = false;  // holding the button doesn't steer while walking a path
             if (mouse_step && game_paused == 0 && dx == 0 && dy == 0)
             {
                 int mx = p.mouseX(), my = p.mouseY();
@@ -397,6 +436,44 @@ void game_main()
                             dy = ddy;
                         }
                         current_character.facing = facing;
+                        update_screen            = 1;
+                    }
+                }
+            }
+
+            // ---- next step of the auto-walk
+            if (!walk_path.empty() && game_paused == 0 && dx == 0 && dy == 0 && turn_ends == 0)
+            {
+                const int seen_now = visible_monster_count();
+                const bool moved_as_planned =
+                    walk_next == 0 || (walk_path[walk_next - 1].first == current_character.xpos &&
+                                       walk_path[walk_next - 1].second == current_character.ypos);
+                if (walk_next >= walk_path.size() || !moved_as_planned || current_map.filename != walk_map)
+                    stop_walk();  // arrived, blocked, attacked instead of moving, or went through a portal
+                else if (seen_now > walk_monsters || damage_taken_counter != walk_damage)
+                {
+                    stop_walk();
+                    message(seen_now > walk_monsters ? tr("A monster comes into view!", "Ein Monster taucht auf!")
+                                                     : tr("You are hurt - you stop.", "Du wirst verletzt und bleibst stehen."),
+                            "", rgb(255, 255, 0));
+                    update_screen = 1;
+                }
+                else if (movement_left() <= 0)
+                    stop_walk();
+                else
+                {
+                    walk_monsters      = std::min(walk_monsters, seen_now);  // one leaving and another coming counts
+                    const auto [nx, ny] = walk_path[walk_next++];
+                    dx = nx - current_character.xpos;
+                    dy = ny - current_character.ypos;
+                    if (std::abs(dx) + std::abs(dy) != 1)
+                    {
+                        dx = dy = 0;
+                        stop_walk();
+                    }
+                    else
+                    {
+                        current_character.facing = dx > 0 ? 1 : dx < 0 ? 3 : dy > 0 ? 2 : 0;
                         update_screen            = 1;
                     }
                 }
@@ -535,6 +612,8 @@ void game_main()
                 update_screen = 1;
                 key_lock = 1;
                 e_repeat_at = p.elapsedMs() + 400;  // keep holding E: one turn after the other
+                e_hold_monsters = visible_monster_count();
+                e_hold_damage   = damage_taken_counter;
             }
             else if (e_repeat_at != 0 && game_paused == 0 && turn_ends == 0 && p.elapsedMs() >= e_repeat_at)
             {
@@ -544,8 +623,23 @@ void game_main()
             }
             if (!p.keyPushed(pb::letterKey('E')) || game_paused != 0)
                 e_repeat_at = 0;
+#ifndef NDEBUG  // debug builds only: T shuffles the potion pictures (test of the identification)
             if (p.keyPushed(pb::letterKey('T')) && key_lock == 0)
                 scramble_item_db_tiles("Potion");
+#endif
+            // ---- automap / message log
+            if (pushed(pb::letterKey('M')) && game_paused == 0 && key_lock == 0)
+            {
+                stop_walk();
+                automap_screen();
+                update_screen = 1;
+            }
+            if (pushed(pb::letterKey('L')) && game_paused == 0 && key_lock == 0)
+            {
+                stop_walk();
+                message_log_screen();
+                update_screen = 1;
+            }
 
             // ---- field effects after the character has moved
             if (character_moved == 1 && game_paused == 0)
@@ -652,7 +746,23 @@ void game_main()
                 turn_ends = 0;
                 fast_turn = 0;
                 if (e_repeat_at != 0)
-                    e_repeat_at = p.elapsedMs() + 150;  // short breath between the repeated turns
+                {
+                    // held E stops when a monster comes into view or the character got hurt
+                    const int seen_now = visible_monster_count();
+                    if (seen_now > e_hold_monsters || damage_taken_counter != e_hold_damage)
+                    {
+                        e_repeat_at = 0;
+                        message(seen_now > e_hold_monsters ? tr("A monster comes into view!", "Ein Monster taucht auf!")
+                                                           : tr("You are hurt - you stop waiting.",
+                                                                "Du wirst verletzt und wartest nicht weiter."),
+                                "", rgb(255, 255, 0));
+                    }
+                    else
+                    {
+                        e_hold_monsters = std::min(e_hold_monsters, seen_now);
+                        e_repeat_at     = p.elapsedMs() + 150;  // short breath between the repeated turns
+                    }
+                }
                 update_screen = 1;
             }
 

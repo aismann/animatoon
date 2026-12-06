@@ -308,4 +308,8 @@
     <text language="English">Sprite filter</text>
 	<text language="Deutsch">Grafikfilter</text>
   </message>
+  <message id="78">
+    <text language="English">Save slot</text>
+	<text language="Deutsch">Spielstand</text>
+  </message>
 </Lost_Labyrinth_Messages>

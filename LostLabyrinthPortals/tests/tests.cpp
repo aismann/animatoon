@@ -272,6 +272,88 @@ TEST(game_all_maps_load_and_roundtrip)
     CHECK(maps >= 3);
 }
 
+TEST(game_automap_saved_with_map)
+{
+    ll::map_struct m;
+    ll::load_map(m, ll::res_path("maps/map_start.xml"));
+    CHECK(ll::read_map_seen(m, 3, 4) == 0);  // shipped maps have no automap
+    ll::set_map_seen(m, 3, 4);
+    ll::set_map_seen(m, 49, 49);
+    const auto tmp = (fs::temp_directory_path() / "ll_tests_automap.xml").string();
+    ll::save_map(m, tmp);
+    ll::map_struct m2;
+    ll::load_map(m2, tmp);
+    CHECK(ll::read_map_seen(m2, 3, 4) == 1);
+    CHECK(ll::read_map_seen(m2, 49, 49) == 1);
+    CHECK(ll::read_map_seen(m2, 4, 4) == 0);
+}
+
+TEST(game_walk_path)
+{
+    ll::load_map(ll::current_map, ll::res_path("maps/map_start.xml"));
+    ll::monster.clear();
+    for (auto& f : ll::current_map.mapfield)
+        f.seen = 1;
+    // start on a free field
+    bool placed = false;
+    for (int y = 1; y < ll::MAP_DIMENSION_Y - 1 && !placed; ++y)
+        for (int x = 1; x < ll::MAP_DIMENSION_X - 1 && !placed; ++x)
+            if (ll::field_is_blocked(ll::current_map, x, y) == 0 &&
+                ll::read_map_portal_mapfilename(ll::current_map, x, y).empty())
+            {
+                ll::current_character.xpos = x, ll::current_character.ypos = y;
+                placed = true;
+            }
+    CHECK(placed);
+    // some field at least 4 steps away that has a path: every step goes to a neighbour and ends on the target
+    bool found = false;
+    for (int y = 0; y < ll::MAP_DIMENSION_Y && !found; ++y)
+        for (int x = 0; x < ll::MAP_DIMENSION_X && !found; ++x)
+        {
+            if (std::abs(x - ll::current_character.xpos) + std::abs(y - ll::current_character.ypos) < 4)
+                continue;
+            const auto path = ll::find_walk_path(x, y);
+            if (path.empty())
+                continue;
+            found = true;
+            int cx = ll::current_character.xpos, cy = ll::current_character.ypos;
+            bool ok = true;
+            for (const auto& [px, py] : path)
+            {
+                ok = ok && std::abs(px - cx) + std::abs(py - cy) == 1 &&
+                     ll::field_is_blocked(ll::current_map, px, py) == 0;
+                cx = px, cy = py;
+            }
+            CHECK(ok);
+            CHECK(cx == x && cy == y);
+        }
+    CHECK(found);
+    // unseen fields are not used
+    for (auto& f : ll::current_map.mapfield)
+        f.seen = 0;
+    CHECK(ll::find_walk_path(ll::current_character.xpos + 3, ll::current_character.ypos).empty());
+}
+
+TEST(game_message_log_and_slots)
+{
+    ll::clear_message_log();
+    ll::log_message("Hello", "", 0xffffff);
+    ll::log_message("Hello", "", 0xffffff);  // the same right away is kept once
+    ll::log_message("World", "line 2", 0xff00ff);
+    CHECK(ll::save_slot_dir(1) == "savegame");
+    CHECK(ll::save_slot_dir(3) == "savegame_3");
+    ll::preferences.save_slot = 3;
+    ll::save_preferences();
+    ll::load_preferences();
+    CHECK(ll::preferences.save_slot == 3);
+    CHECK(ll::save_dir() == "savegame_3");
+    ll::preferences.save_slot = 1;
+    ll::save_preferences();
+    ll::load_preferences();
+    CHECK(ll::save_dir() == "savegame");
+    CHECK(ll::message_list[ll::MESSAGE_MENU_SPLASH_SAVE_SLOT].find("???") == std::string::npos);
+}
+
 // ---------------------------------------------------------------- monster editor (pb::mon)
 namespace
 {

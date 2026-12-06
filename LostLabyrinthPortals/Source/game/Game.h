@@ -55,6 +55,8 @@ extern int tile_columns[SPRITE_COUNT];  // columns of 32x32 tiles in the sheet
 // ---------------------------------------------------------------- paths
 std::string res_path(const std::string& rel);   // read-only game data (Content/...)
 std::string save_path(const std::string& rel);  // savegame dir (writable)
+std::string save_slot_dir(int slot);            // "savegame" for slot 1, "savegame_<n>" for the others
+std::string tr(const char* en, const char* de);  // text in the current language (English / Deutsch)
 
 // ---------------------------------------------------------------- misc (misc.pb)
 bool compare_string_lists(const std::string& a, const std::string& b, char sep = '|');
@@ -265,6 +267,31 @@ void monster_attacks_character(int x, int y);
 int random_monster_type(int max_level = 99999);
 int place_random_monster(map_struct& m, int max_level = 99999);
 int spawn_random_monster(map_struct& m);
+// ---------------------------------------------------------------- extras (Extras.cpp)
+// message log: every message() is kept (newest last), L shows it
+struct log_entry_struct
+{
+    std::string line1, line2;
+    uint32_t color = 0xffffff;
+};
+void log_message(const std::string& line1, const std::string& line2, uint32_t color);
+void clear_message_log();
+void message_log_screen();
+// automap: fields the character has seen (light radius, view), M shows them
+void set_map_seen(map_struct& m, int x, int y);
+int read_map_seen(const map_struct& m, int x, int y);
+void update_automap_seen();  // marks the fields around the character that are lit / in view
+void automap_screen();
+// monsters the character can see right now (view + light radius); used to stop auto-walk / held E
+int visible_monster_count();
+extern int damage_taken_counter;  // +1 every time the character takes damage
+// walk along a path (BFS over seen, free fields) to the clicked field; empty = no path
+std::vector<std::pair<int, int>> find_walk_path(int tx, int ty);
+// savegame slots: main menu "Save slot"
+void save_slot_screen();
+// character screen: equipped items next to the body outline
+void draw_equipment_on_body(float bx, float by, float bw, float bh);
+
 void move_all_monster();  // all monsters move at once, their slide animations run together
 // 1 while a turn ended with the E key is processed: monster moves / attacks / effects are shown faster
 extern int fast_turn;
