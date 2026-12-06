@@ -7,7 +7,7 @@ Alle Änderungen auf dem Branch `claude/LostLabyrinthPortals` (aismann/animatoon
 ## 06.12.2026
 
 ### 3D-Modelle für Spieler und Monster
-- **Neue Einstellung „3D-Modelle“** (an/aus, Standard an, `models_3d` in `preferences.xml`). Die alte 2D-Grafik bleibt drin und kommt mit „aus“ zurück. Gilt für (3DHASH):
+- **Neue Einstellung „3D-Modelle“** (an/aus, Standard an, `models_3d` in `preferences.xml`). Die alte 2D-Grafik bleibt drin und kommt mit „aus“ zurück. Gilt für (6c69e54):
   - **Spieler** (`Player3DShape`): Abenteurer mit Stiefeln, Tunika, Gürtel, rotem Umhang, Zopf, Schwert und Rundschild. Er steht und atmet, schaut sich um, läuft bei jedem Schritt, holt beim Angriff mit dem Schwert aus und fällt beim Tod nach hinten.
   - **Spinnen** (`Spider3DShape`, neue Looks):
     - Schwarze Witwe: glänzend schwarz mit rotem Stundenglas und langen dünnen Beinen.
