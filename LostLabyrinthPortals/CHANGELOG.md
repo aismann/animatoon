@@ -7,7 +7,7 @@ Alle Änderungen auf dem Branch `claude/LostLabyrinthPortals` (aismann/animatoon
 ## 06.12.2026
 
 ### Mesh-Editor: alle 3D-Modelle als Beispiele
-- Unter „Neu“ gibt es jetzt 14 Beispiele (EXHASH): Steingolem, Schwebendes Auge, Spieler, Schwarze Witwe, Tarantel, Riesenspinne, Spinnenkönigin, Jagdspinne, Bleiche Höhlenspinne, Ameisenlöwe, Schwarzer Skorpion, Sandskorpion, Kristallwächter und Eiskristall.
+- Unter „Neu“ gibt es jetzt 14 Beispiele (811cf15): Steingolem, Schwebendes Auge, Spieler, Schwarze Witwe, Tarantel, Riesenspinne, Spinnenkönigin, Jagdspinne, Bleiche Höhlenspinne, Ameisenlöwe, Schwarzer Skorpion, Sandskorpion, Kristallwächter und Eiskristall.
   - Die eingebauten 3D-Modelle sind dafür aus Körpern, Teilen und Animationen (Wellen und Keys) nachgebaut, mit gleichen Proportionen und Farben. So kannst Du sie laden, ändern und als eigenes Monster speichern.
   - Neue Datei `Source/game/MeshExamples.h/.cpp` (namespace `ll::meshex`), dorthin sind auch Golem, Auge und die Bau-Helfer umgezogen.
   - Im Spiel zeichnen weiter die festen 3D-Shapes. Die Beispiele sind Kopien zum Bearbeiten.
