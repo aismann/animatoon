@@ -874,7 +874,7 @@ int custom_monster_type(const std::string& model_name)
 
 int register_custom_monster(const pb::mon::Model& model)
 {
-    if (model.name.empty() || model.polys.empty())
+    if (model.name.empty() || (model.polys.empty() && model.solids.empty()))
         return 0;
     auto& lib      = pb::mon::Library::get();
     const int slot = lib.slotFor(model.name);

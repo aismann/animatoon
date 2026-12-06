@@ -14,6 +14,7 @@ namespace custommonster
 constexpr float kSize = pb::mon::kBox;
 
 // pose = pb::CreaturePose, t = seconds since the pose started, alpha 0..1, mirror = flipped left/right
+// Mesh models (View::Mesh, mesh editor) are rendered in 3D (Soft3D.h); `facing` (0 up .. 3 left) turns the model.
 void draw(ax::DrawNode* d, const pb::mon::Model& m, pb::CreaturePose pose, float t, float alpha = 1.f,
-          bool mirror = false);
+          bool mirror = false, int facing = 0);
 }  // namespace custommonster

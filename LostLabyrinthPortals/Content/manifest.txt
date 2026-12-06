@@ -59,3 +59,5 @@ monster_images/beispiel_dragon.png
 monster_images/beispiel_spider.png
 monster_images/beispiel_worm.png
 monsters/beispiel_spinne.xml
+monsters/beispiel_golem.xml
+monsters/beispiel_auge.xml

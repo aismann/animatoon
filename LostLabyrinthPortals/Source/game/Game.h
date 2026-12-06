@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "BuildConfig.h"  // BUILD_GAME / BUILD_MAPEDITOR / BUILD_MONSTEREDITOR
+#include "BuildConfig.h"  // BUILD_GAME / BUILD_MAPEDITOR / BUILD_MONSTEREDITOR / BUILD_MESHEDITOR
 #include "game/Types.h"
 #include "pb/MonsterModel.h"
 
@@ -303,6 +303,7 @@ void load_custom_monsters();
 int register_custom_monster(const pb::mon::Model& m);
 int custom_monster_type(const std::string& model_name);  // monster type of a model, 0 = none
 void monster_editor();  // MonsterEditor.cpp, main menu "Monster Editor"
+void mesh_editor();     // MeshEditor.cpp, main menu "Mesh Editor"
 void monster_turn_ends();
 int alert_monster(int x, int y);
 int monster_is_alerted(int x, int y);

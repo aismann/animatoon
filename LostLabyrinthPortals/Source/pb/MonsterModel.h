@@ -9,6 +9,10 @@
 // Coordinates: model units, a 32 x 32 box centred on (0,0), y up. Top view monsters look towards +y (MainScene
 // turns them for the facing), side view monsters look towards +x (MainScene mirrors them when they walk left).
 //
+// Mesh models (View::Mesh, made in the mesh editor) have no polygons but 3D solids (box, sphere, cylinder,
+// pyramid) on the parts; z is up, the parts also turn around x / y and move in z (channels RotX, RotY, Z).
+// CustomMonsterShape renders them with the software 3D renderer (Soft3D.h).
+//
 // Saved as XML in Content/monsters/<name>.xml (see toXml / fromXml).
 #pragma once
 
@@ -53,7 +57,8 @@ Role roleFromName(std::string_view s);
 enum class View : uint8_t
 {
     Top = 0,  // seen from above, looks up (+y), turned for the facing
-    Side      // seen from the side, looks right (+x), mirrored when facing left
+    Side,     // seen from the side, looks right (+x), mirrored when facing left
+    Mesh      // 3D solids (mesh editor), looks towards +y, the 3D model itself is turned for the facing
 };
 
 enum class Channel : uint8_t
@@ -65,8 +70,12 @@ enum class Channel : uint8_t
     ScaleY,
     Bright,   // -1 black .. 0 .. 1 white (inherited by children)
     Alpha,    // added to 1, multiplied down to the children
+    RotX,     // mesh models: degrees around the x axis (nod / swing forward and back)
+    RotY,     // mesh models: degrees around the y axis (roll / swing sideways)
+    Z,        // mesh models: units up
     COUNT
 };
+constexpr int kChannels2D = (int)Channel::RotX;  // the channels a polygon model uses
 std::string_view channelName(Channel c);
 Channel channelFromName(std::string_view s);
 
@@ -102,8 +111,34 @@ struct Part
     Role role  = Role::Other;
     int parent = 0;  // index into Model::parts (always smaller than the own index), -1 only for the root
     Pt pivot;
+    float pivotZ = 0;  // mesh models: height of the pivot
     int side  = 0;  // -1 left, 1 right (legs, arms, wings)
     int index = 0;  // legs: 0 = front pair; segments: 0 = next to the head
+};
+
+// 3D solid of a mesh model: unit primitive scaled by size, turned by rot (degrees, x then y then z), moved to
+// pos (model units, the solid's centre), all in the rest pose of its part
+enum class Prim : uint8_t
+{
+    Box = 0,
+    Sphere,    // ellipsoid
+    Cylinder,  // along z; taper = radius at the top (1 = cylinder, 0 = cone)
+    Pyramid,   // double pyramid along z with `detail` sides; taper = length of the lower half (0 = flat base)
+    COUNT
+};
+std::string_view primName(Prim p);
+Prim primFromName(std::string_view s);
+
+struct Solid
+{
+    Prim prim  = Prim::Box;
+    int part   = 1;
+    float x = 0, y = 0, z = 4;        // centre
+    float sx = 6, sy = 6, sz = 6;     // size (edge lengths / diameters)
+    float rx = 0, ry = 0, rz = 0;     // degrees
+    float taper = 1;
+    int detail  = 8;                  // sides of spheres / cylinders / pyramids (3..16)
+    uint32_t color = 0xff9a8c78u;     // 0xAARRGGBB
 };
 
 struct Key
@@ -176,6 +211,8 @@ struct Model
     float seam            = 0.35f;          // polygons are stroked in their own colour too (closes hairline gaps)
     std::vector<Part> parts;                // [0] = root
     std::vector<Poly> polys;                // drawing order
+    std::vector<Solid> solids;              // mesh models (View::Mesh)
+    float shine = 0.35f;                    // mesh models: strength of the highlights (0 matt .. 1 glass)
     std::array<PoseAnim, kPoses> poses;
     BehaviorCfg behavior;
     GameStats game;

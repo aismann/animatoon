@@ -1354,6 +1354,9 @@ static std::string main_menu_once(int& remembered_entry)
 #ifdef BUILD_MONSTEREDITOR
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_MONSTER_EDITOR]);
 #endif
+#ifdef BUILD_MESHEDITOR
+    add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_MESH_EDITOR]);
+#endif
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_HELP]);
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_CREDITS]);
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_EXIT]);
@@ -1458,6 +1461,10 @@ std::string main_menu()
 #ifdef BUILD_MONSTEREDITOR
         else if (chosen == message_list[MESSAGE_MENU_SPLASH_MONSTER_EDITOR])
             monster_editor();
+#endif
+#ifdef BUILD_MESHEDITOR
+        else if (chosen == message_list[MESSAGE_MENU_SPLASH_MESH_EDITOR])
+            mesh_editor();
 #endif
         else if (chosen == message_list[MESSAGE_MENU_SPLASH_HELP])
             text_screen(MESSAGE_HELP_TITLE, MESSAGE_HELP_TEXT);

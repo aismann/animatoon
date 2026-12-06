@@ -122,8 +122,8 @@ CreatureTiming creatureTiming(int kind, int variant)
 {
     switch (kind)
     {
-    case pb::CREATURE_CUSTOM:
-        if (auto m = pb::mon::Library::get().model(variant))
+    case pb::CREATURE_CUSTOM:  // variant = slot (+ 256 * facing for mesh models)
+        if (auto m = pb::mon::Library::get().model(variant & 255))
             return {pb::mon::kFightLength, pb::mon::kDeadLength, m->poses[0].length, m->poses[1].length};
         return {pb::mon::kFightLength, pb::mon::kDeadLength, 4.f, 0.5f};
     case pb::CREATURE_ANTLION:
@@ -213,9 +213,9 @@ void drawCreature(DrawNode* d, int kind, int variant, pb::CreaturePose pose, flo
 {
     switch (kind)
     {
-    case pb::CREATURE_CUSTOM:
-        if (auto m = pb::mon::Library::get().model(variant))
-            custommonster::draw(d, *m, pose, t, alpha, mirror);
+    case pb::CREATURE_CUSTOM:  // variant = slot (+ 256 * facing for mesh models)
+        if (auto m = pb::mon::Library::get().model(variant & 255))
+            custommonster::draw(d, *m, pose, t, alpha, mirror, variant >> 8);
         else
             d->clear();
         break;
@@ -754,7 +754,7 @@ void MainScene::animateCreatures()
             // editor monsters change while they are edited: their revision is part of the key
             const uint64_t key =
                 kind == pb::CREATURE_CUSTOM
-                    ? ShapeSpriteCache::makeKey(4, variant, (int64_t)pb::mon::Library::get().revision(variant), mirror ? 1 : 0,
+                    ? ShapeSpriteCache::makeKey(4, variant, (int64_t)pb::mon::Library::get().revision(variant & 255), mirror ? 1 : 0,
                                                 (int)pose, (int)(scale * 4.f))
                     : ShapeSpriteCache::makeKey(1, kind, variant, (int)pose, (int)(scale * 4.f));
             baked = _baked.get(key, f.seq.frames, f.index, Vec2(spidershape::kSize, spidershape::kSize), kCreaturePad,
@@ -982,11 +982,18 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             const int z    = _z++;
             float rotation = 90.f * (c.facing & 3);  // drawn looking up, rotation is clockwise
             if (c.sheet == pb::CREATURE_CUSTOM)
+            {
                 if (auto m = pb::mon::Library::get().model(c.variant); m && m->view == pb::mon::View::Side)
                 {
                     rotation    = 0.f;  // side view: looks right, walks left mirrored
                     slot.mirror = (c.facing & 3) == 3;
                 }
+                else if (m && m->view == pb::mon::View::Mesh)
+                {
+                    rotation     = 0.f;  // 3D mesh: the shape turns the model, the light stays (see CREATURE_CRYSTAL)
+                    slot.variant = c.variant + 256 * (c.facing & 3);
+                }
+            }
             if (c.sheet == pb::CREATURE_CRYSTAL)
             {
                 // 3D mesh: the shape turns the model itself, so the light stays where it is (upper left)

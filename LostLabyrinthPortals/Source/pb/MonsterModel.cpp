@@ -17,8 +17,9 @@ constexpr float kPi = std::numbers::pi_v<float>;
 
 constexpr std::array<std::string_view, (size_t)Role::COUNT> kRoleNames = {
     "root", "body", "head", "tail", "leg", "arm", "wing", "antenna", "segment", "other"};
-constexpr std::array<std::string_view, (size_t)Channel::COUNT> kChannelNames = {"rot",    "x",      "y",    "scale_x",
-                                                                               "scale_y", "bright", "alpha"};
+constexpr std::array<std::string_view, (size_t)Channel::COUNT> kChannelNames = {
+    "rot", "x", "y", "scale_x", "scale_y", "bright", "alpha", "rot_x", "rot_y", "z"};
+constexpr std::array<std::string_view, (size_t)Prim::COUNT> kPrimNames = {"box", "sphere", "cylinder", "pyramid"};
 constexpr std::array<std::string_view, (size_t)Behavior::COUNT> kBehaviorNames = {
     "chase", "coward", "hit_and_run", "keep_distance", "wander", "guard", "ambush", "pack"};
 constexpr std::array<std::string_view, kPoses> kPoseNames = {"idle", "run", "fight", "dead"};
@@ -460,6 +461,17 @@ Channel channelFromName(std::string_view s)
             return (Channel)i;
     return Channel::Rot;
 }
+std::string_view primName(Prim p)
+{
+    return kPrimNames[std::min((size_t)p, kPrimNames.size() - 1)];
+}
+Prim primFromName(std::string_view s)
+{
+    for (size_t i = 0; i < kPrimNames.size(); ++i)
+        if (kPrimNames[i] == s)
+            return (Prim)i;
+    return Prim::Box;
+}
 std::string_view behaviorName(Behavior b)
 {
     return kBehaviorNames[std::min((size_t)b, kBehaviorNames.size() - 1)];
@@ -495,6 +507,8 @@ void Model::ensureRoot()
             parts[i].parent = parts[i].parent < 0 ? 0 : parts[i].parent + 1;
         for (auto& p : polys)
             ++p.part;
+        for (auto& so : solids)
+            ++so.part;
         for (auto& pa : poses)
             for (auto& t : pa.tracks)
                 ++t.part;
@@ -506,6 +520,12 @@ void Model::ensureRoot()
     for (auto& p : polys)
         if (p.part < 0 || p.part >= (int)parts.size())
             p.part = 0;
+    for (auto& so : solids)
+    {
+        if (so.part < 0 || so.part >= (int)parts.size())
+            so.part = 0;
+        so.detail = std::clamp(so.detail, 3, 16);
+    }
 }
 
 void Model::fixPoseLengths()
@@ -755,7 +775,9 @@ std::string toXml(const Model& m)
     r->name      = "monster_model";
     r->set("version", "1");
     r->set("name", m.name);
-    r->set("view", m.view == View::Side ? "side" : "top");
+    r->set("view", m.view == View::Side ? "side" : (m.view == View::Mesh ? "mesh" : "top"));
+    if (m.view == View::Mesh)
+        r->set("shine", num(m.shine));
     r->set("outline", num(m.outline));
     r->set("outline_color", hex(m.outlineColor));
     r->set("seam", num(m.seam));
@@ -810,6 +832,8 @@ std::string toXml(const Model& m)
         n->set("role", std::string(roleName(p.role)));
         n->set("parent", std::to_string(p.parent));
         n->set("pivot", num(p.pivot.x) + "," + num(p.pivot.y));
+        if (p.pivotZ != 0)
+            n->set("pivot_z", num(p.pivotZ));
         if (p.side)
             n->set("side", std::to_string(p.side));
         if (p.index)
@@ -823,6 +847,20 @@ std::string toXml(const Model& m)
         n->add("outer", ringText(p.outer));
         for (auto& h : p.holes)
             n->add("hole", ringText(h));
+    }
+    for (const Solid& so : m.solids)
+    {
+        auto* n = r->add("solid");
+        n->set("prim", std::string(primName(so.prim)));
+        n->set("part", std::to_string(so.part));
+        n->set("pos", num(so.x) + "," + num(so.y) + "," + num(so.z));
+        n->set("size", num(so.sx) + "," + num(so.sy) + "," + num(so.sz));
+        if (so.rx != 0 || so.ry != 0 || so.rz != 0)
+            n->set("rot", num(so.rx) + "," + num(so.ry) + "," + num(so.rz));
+        if (so.taper != 1)
+            n->set("taper", num(so.taper));
+        n->set("detail", std::to_string(so.detail));
+        n->set("color", hex(so.color));
     }
     for (int i = 0; i < kPoses; ++i)
     {
@@ -871,7 +909,9 @@ bool fromXml(const std::string& xml, Model& m, std::string* error)
     m.parts.clear();
     const auto* r = d.root.get();
     m.name     = r->attrOr("name");
-    m.view     = r->attrOr("view") == "side" ? View::Side : View::Top;
+    const std::string view = r->attrOr("view");
+    m.view     = view == "side" ? View::Side : (view == "mesh" ? View::Mesh : View::Top);
+    m.shine    = std::clamp(toF(r->attrOr("shine"), m.shine), 0.f, 1.f);
     m.outline  = toF(r->attrOr("outline"), m.outline);
     m.outlineColor = fromHex(r->attrOr("outline_color"), m.outlineColor);
     m.seam     = toF(r->attrOr("seam"), m.seam);
@@ -933,9 +973,40 @@ bool fromXml(const std::string& xml, Model& m, std::string* error)
             auto pv  = parseRing(n.attrOr("pivot"));
             if (!pv.empty())
                 p.pivot = pv[0];
+            p.pivotZ = toF(n.attrOr("pivot_z"));
             p.side  = toI(n.attrOr("side"));
             p.index = toI(n.attrOr("index"));
             m.parts.push_back(std::move(p));
+        }
+        else if (n.name == "solid")
+        {
+            Solid so;
+            so.prim   = primFromName(n.attrOr("prim"));
+            so.part   = toI(n.attrOr("part"), 1);
+            auto three = [&](const char* a, float& x, float& y, float& z) {
+                const std::string v = n.attrOr(a);
+                if (v.empty())
+                    return;
+                float f[3] = {x, y, z};
+                size_t i = 0, k = 0;
+                while (k < 3 && i <= v.size())
+                {
+                    size_t e = v.find(',', i);
+                    if (e == std::string::npos)
+                        e = v.size();
+                    f[k] = toF(v.substr(i, e - i), f[k]);
+                    ++k;
+                    i      = e + 1;
+                }
+                x = f[0], y = f[1], z = f[2];
+            };
+            three("pos", so.x, so.y, so.z);
+            three("size", so.sx, so.sy, so.sz);
+            three("rot", so.rx, so.ry, so.rz);
+            so.taper  = toF(n.attrOr("taper"), 1.f);
+            so.detail = std::clamp(toI(n.attrOr("detail"), so.detail), 3, 16);
+            so.color  = fromHex(n.attrOr("color"), so.color);
+            m.solids.push_back(so);
         }
         else if (n.name == "poly")
         {

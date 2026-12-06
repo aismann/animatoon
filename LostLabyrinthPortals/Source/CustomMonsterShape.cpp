@@ -1,6 +1,7 @@
 // Lost Labyrinth: Portals - Axmol port
 // Monster editor models as DrawNode, see CustomMonsterShape.h.
 #include "CustomMonsterShape.h"
+#include "Soft3D.h"
 
 #include <algorithm>
 #include <vector>
@@ -39,9 +40,131 @@ float segThickness(float width)
 }
 }  // namespace
 
-void draw(DrawNode* d, const pb::mon::Model& m, pb::CreaturePose pose, float t, float alpha, bool mirror)
+// ---------------------------------------------------------------- mesh models (View::Mesh)
+namespace
+{
+using soft3d::M3;
+using soft3d::V3;
+
+struct Xf3
+{
+    M3 m;
+    V3 t;
+    float bright = 0, alpha = 1;
+};
+
+M3 scaleM(float x, float y, float z)
+{
+    return {{x, 0, 0}, {0, y, 0}, {0, 0, z}};
+}
+M3 eulerDeg(float rx, float ry, float rz)
+{
+    constexpr float k = soft3d::kPi / 180.f;
+    return soft3d::mul(soft3d::rotZ(rz * k), soft3d::mul(soft3d::rotY(ry * k), soft3d::rotX(rx * k)));
+}
+
+// world transforms of all parts, like pb::mon::evaluate but in 3D (Rot = around z, RotX / RotY, X / Y / Z)
+void evaluate3D(const pb::mon::Model& m, int pose, float t, std::vector<Xf3>& out)
+{
+    using pb::mon::Channel;
+    pose = std::clamp(pose, 0, pb::mon::kPoses - 1);
+    t    = std::max(t, 0.f);
+    if (pose == 2 && t >= pb::mon::kFightLength)
+    {
+        pose = 0;
+        t -= pb::mon::kFightLength;
+    }
+    const auto& pa  = m.poses[(size_t)pose];
+    const float len = std::max(pa.length, 0.01f);
+    const bool loop = pb::mon::poseLoops(pose);
+    const float u   = loop ? std::fmod(t, len) / len : std::clamp(t / len, 0.f, 1.f);
+    const size_t n  = m.parts.size();
+    std::vector<std::array<float, (size_t)Channel::COUNT>> vals(n);
+    for (auto& v : vals)
+        v.fill(0.f);
+    for (const auto& tr : pa.tracks)
+        if (tr.part >= 0 && tr.part < (int)n)
+            vals[(size_t)tr.part][(size_t)tr.ch] += pb::mon::trackValue(tr, u, loop);
+    out.assign(n, Xf3{});
+    for (size_t i = 0; i < n; ++i)
+    {
+        const auto& v = vals[i];
+        const auto& p = m.parts[i];
+        const V3 pv{p.pivot.x, p.pivot.y, p.pivotZ};
+        const M3 l = soft3d::mul(eulerDeg(v[(size_t)Channel::RotX], v[(size_t)Channel::RotY], v[(size_t)Channel::Rot]),
+                                 scaleM(1.f + v[(size_t)Channel::ScaleX], 1.f + v[(size_t)Channel::ScaleY], 1.f));
+        const V3 lt = pv + V3{v[(size_t)Channel::X], v[(size_t)Channel::Y], v[(size_t)Channel::Z]} - l * pv;
+        Xf3 w;
+        if (p.parent >= 0 && p.parent < (int)i)
+        {
+            const Xf3& par = out[(size_t)p.parent];
+            w.m      = soft3d::mul(par.m, l);
+            w.t      = par.m * lt + par.t;
+            w.bright = par.bright;
+            w.alpha  = par.alpha;
+        }
+        else
+            w.m = l, w.t = lt;
+        w.bright += v[(size_t)Channel::Bright];
+        w.alpha *= std::clamp(1.f + v[(size_t)Channel::Alpha], 0.f, 1.f);
+        out[i] = w;
+    }
+}
+
+soft3d::Mesh3D unitMesh(const pb::mon::Solid& so)
+{
+    using pb::mon::Prim;
+    const int n = std::clamp(so.detail, 3, 16);
+    switch (so.prim)
+    {
+    case Prim::Sphere: return soft3d::ellipsoid(0.5f, 0.5f, 0.5f, n, std::max(3, n / 2 + 1));
+    case Prim::Cylinder: return soft3d::cylinder(n, 0.5f, 0.5f * std::max(0.f, so.taper), 1.f);
+    case Prim::Pyramid: return soft3d::bipyramid(n, 0.5f, 0.5f, -0.5f * std::clamp(so.taper, 0.f, 2.f));
+    default: return soft3d::box(1.f, 1.f, 1.f);
+    }
+}
+
+void drawMesh(DrawNode* d, const pb::mon::Model& m, pb::CreaturePose pose, float t, float alpha, int facing)
+{
+    thread_local std::vector<Xf3> xf;
+    evaluate3D(m, (int)pose, t, xf);
+    soft3d::Scene3D sc;
+    sc.center = Vec2(kSize * 0.5f, kSize * 0.5f - 3.f);
+    sc.yaw    = soft3d::rotZ(-soft3d::kPi * 0.5f * (facing & 3));
+    sc.shine  = std::clamp(m.shine, 0.f, 1.f);
+    // shadow on the floor
+    d->drawSolidCircle(sc.project({0, 0, 0}), 1.f, 0.f, 24, 9.f, 9.f * std::cos(soft3d::kPitch),
+                       Color(0, 0, 0, 0.25f * alpha));
+    std::vector<V3> w;
+    for (const auto& so : m.solids)
+    {
+        static const Xf3 identity;
+        const Xf3& px = so.part >= 0 && so.part < (int)xf.size() ? xf[(size_t)so.part] : identity;
+        const float a = alpha * px.alpha;
+        if (a <= 0.01f)
+            continue;
+        const soft3d::Mesh3D mesh = unitMesh(so);
+        const M3 sm = soft3d::mul(eulerDeg(so.rx, so.ry, so.rz), scaleM(so.sx, so.sy, so.sz));
+        const V3 sp{so.x, so.y, so.z};
+        w.resize(mesh.v.size());
+        for (size_t i = 0; i < mesh.v.size(); ++i)
+            w[i] = px.m * (sm * mesh.v[i] + sp) + px.t;
+        const Color c = toColor(so.color, px.bright, a);
+        for (const auto& tr : mesh.tri)
+            sc.addTri(w[(size_t)tr[0]], w[(size_t)tr[1]], w[(size_t)tr[2]], c, 0.f);
+    }
+    sc.flush(d);
+}
+}  // namespace
+
+void draw(DrawNode* d, const pb::mon::Model& m, pb::CreaturePose pose, float t, float alpha, bool mirror, int facing)
 {
     d->clear();
+    if (m.view == pb::mon::View::Mesh)
+    {
+        drawMesh(d, m, pose, t, alpha, facing);
+        return;
+    }
     if (m.polys.empty())
         return;
     thread_local std::vector<pb::mon::PartXf> xf;

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<monster_model version="1" name="beispiel_golem" view="mesh" shine="0.35" outline="0.7" outline_color="ff1a1410" seam="0.35">
+  <trace colors="6" detail="96" simplify="0.8" min_area="6" smooth="1" alpha_cut="128" key_background="yes" bg_tolerance="40" flip_x="no" rotate="0" fill="0.9" auto_rig="yes"/>
+  <game id="0" name_en="Mesh Golem" name_de="Steingolem" level="4" hitpoints="30" attack="60" defense="10" strength="6" armor="4" speed="1" regeneration="0" flying="no" random="no" tile="47"/>
+  <behavior type="chase" aggro="0" flee_hp="30" wander="30" radius="3" pack_min="2"/>
+  <part name="root" role="root" parent="-1" pivot="0,0"/>
+  <part name="body" role="body" parent="0" pivot="0,0" pivot_z="11.2"/>
+  <part name="head" role="head" parent="1" pivot="0,0" pivot_z="19.2"/>
+  <part name="arm_L" role="arm" parent="1" pivot="-8.32,0" pivot_z="17.6" side="-1"/>
+  <part name="arm_R" role="arm" parent="1" pivot="8.32,0" pivot_z="17.6" side="1"/>
+  <part name="leg_L" role="leg" parent="0" pivot="-3.52,0" pivot_z="9.6" side="-1"/>
+  <part name="leg_R" role="leg" parent="0" pivot="3.52,0" pivot_z="9.6" side="1"/>
+  <solid prim="box" part="1" pos="0,0,14.4" size="12.8,8,9.6" detail="8" color="ff8a8478"/>
+  <solid prim="box" part="1" pos="0,4,14.4" size="8,0.96,6.4" detail="8" color="ff68645c"/>
+  <solid prim="sphere" part="1" pos="-4.8,-0.48,19.36" size="4.16,4.16,1.92" detail="6" color="ff4f7a3a"/>
+  <solid prim="box" part="2" pos="0,0.64,21.76" size="6.4,6.4,4.8" detail="8" color="ffa09a8e"/>
+  <solid prim="box" part="2" pos="-1.44,3.92,22.24" size="1.28,0.32,0.96" detail="8" color="ff40e0ff"/>
+  <solid prim="box" part="2" pos="1.44,3.92,22.24" size="1.28,0.32,0.96" detail="8" color="ff40e0ff"/>
+  <solid prim="box" part="3" pos="-8.48,0,13.76" size="3.84,3.84,9.6" detail="8" color="ff8a8478"/>
+  <solid prim="sphere" part="3" pos="-8.64,0.48,8.32" size="5.12,5.12,4.8" detail="8" color="ff68645c"/>
+  <solid prim="box" part="5" pos="-3.52,0,5.44" size="4.16,4.8,9.6" detail="8" color="ff8a8478"/>
+  <solid prim="box" part="5" pos="-3.52,0.96,0.8" size="4.8,6.4,1.6" detail="8" color="ff68645c"/>
+  <solid prim="box" part="4" pos="8.48,0,13.76" size="3.84,3.84,9.6" detail="8" color="ff8a8478"/>
+  <solid prim="sphere" part="4" pos="8.64,0.48,8.32" size="5.12,5.12,4.8" detail="8" color="ff68645c"/>
+  <solid prim="box" part="6" pos="3.52,0,5.44" size="4.16,4.8,9.6" detail="8" color="ff8a8478"/>
+  <solid prim="box" part="6" pos="3.52,0.96,0.8" size="4.8,6.4,1.6" detail="8" color="ff68645c"/>
+  <pose name="idle" length="4">
+    <track part="1" channel="z" amp="0.4" cycles="2"/>
+    <track part="2" channel="rot" amp="8" cycles="1"/>
+    <track part="3" channel="rot_x" amp="4" cycles="2" phase="0.25"/>
+    <track part="4" channel="rot_x" amp="4" cycles="2" phase="0.75"/>
+  </pose>
+  <pose name="run" length="0.6">
+    <track part="5" channel="rot_x" amp="30" cycles="1"/>
+    <track part="6" channel="rot_x" amp="30" cycles="1" phase="0.5"/>
+    <track part="3" channel="rot_x" amp="22" cycles="1" phase="0.5"/>
+    <track part="4" channel="rot_x" amp="22" cycles="1"/>
+    <track part="1" channel="z" amp="0.64" cycles="2" phase="0.25"/>
+    <track part="1" channel="rot" amp="4" cycles="1"/>
+  </pose>
+  <pose name="fight" length="0.6">
+    <track part="4" channel="rot_x" keys="0:0 0.35:120 0.6:-15 1:0"/>
+    <track part="1" channel="rot_x" keys="0:0 0.4:-8 0.65:12 1:0"/>
+    <track part="1" channel="y" keys="0:0 0.6:1.92 1:0"/>
+  </pose>
+  <pose name="dead" length="2.4">
+    <track part="0" channel="rot_x" keys="0:0 0.3:-88 1:-88"/>
+    <track part="2" channel="rot_y" keys="0:0 0.4:0 0.6:25 1:25"/>
+    <track part="0" channel="alpha" keys="0:0 0.6:0 1:-1"/>
+  </pose>
+</monster_model>

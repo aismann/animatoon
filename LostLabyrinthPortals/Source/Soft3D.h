@@ -95,6 +95,46 @@ inline Mesh3D bipyramid(int n, float r, float top, float bottom)
 }
 
 
+// box with edges w (x), l (y), h (z), centred on the origin
+inline Mesh3D box(float w, float l, float h)
+{
+    Mesh3D m;
+    for (int i = 0; i < 8; ++i)
+        m.v.push_back({(i & 1 ? 0.5f : -0.5f) * w, (i & 2 ? 0.5f : -0.5f) * l, (i & 4 ? 0.5f : -0.5f) * h});
+    // faces counter-clockwise seen from outside
+    const int q[6][4] = {{0, 2, 3, 1}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 6, 7, 3}, {0, 4, 6, 2}, {1, 3, 7, 5}};
+    for (const auto& f : q)
+    {
+        m.tri.push_back({f[0], f[1], f[2]});
+        m.tri.push_back({f[0], f[2], f[3]});
+    }
+    return m;
+}
+
+// cylinder / cone along z with n sides: radius rb at z = -h/2, rt at z = +h/2 (rt 0 = cone)
+inline Mesh3D cylinder(int n, float rb, float rt, float h)
+{
+    Mesh3D m;
+    for (int i = 0; i < n; ++i)
+    {
+        const float a = kTau * i / n;
+        m.v.push_back({std::cos(a) * rb, std::sin(a) * rb, -h * 0.5f});
+        m.v.push_back({std::cos(a) * rt, std::sin(a) * rt, h * 0.5f});
+    }
+    m.v.push_back({0, 0, -h * 0.5f});
+    m.v.push_back({0, 0, h * 0.5f});
+    const int cb = 2 * n, ct = 2 * n + 1;
+    for (int i = 0; i < n; ++i)
+    {
+        const int j = (i + 1) % n;
+        m.tri.push_back({2 * i, 2 * j, 2 * j + 1});
+        m.tri.push_back({2 * i, 2 * j + 1, 2 * i + 1});
+        m.tri.push_back({cb, 2 * j, 2 * i});
+        m.tri.push_back({ct, 2 * i + 1, 2 * j + 1});
+    }
+    return m;
+}
+
 // tube with four sides from a (radius ra) to b (radius rb), e.g. a leg segment
 inline Mesh3D tube(V3 a, V3 b, float ra, float rb)
 {

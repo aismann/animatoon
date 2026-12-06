@@ -526,6 +526,65 @@ TEST(monster_register_in_game)  // after game_databases_load
     ll::reset_monster_type(ll::monster_type_db[id2]);
 }
 
+TEST(monster_mesh_model)  // mesh editor: solids, 3D channels, xml, the example files
+{
+    pb::mon::Model m;
+    m.name = "test_mesh";
+    m.view = pb::mon::View::Mesh;
+    m.ensureRoot();
+    pb::mon::Part body;
+    body.name   = "body";
+    body.role   = pb::mon::Role::Body;
+    body.pivotZ = 6;
+    m.parts.push_back(body);
+    pb::mon::Solid s;
+    s.prim  = pb::mon::Prim::Cylinder;
+    s.part  = 1;
+    s.x     = 1, s.y = -2, s.z = 6;
+    s.sx    = 8, s.sy = 6, s.sz = 10;
+    s.rx    = 15, s.rz = 90;
+    s.taper = 0.5f, s.detail = 12;
+    s.color = 0xff336699u;
+    m.solids.push_back(s);
+    s.prim   = pb::mon::Prim::Pyramid;
+    s.detail = 99;  // clamped to 16
+    m.solids.push_back(s);
+    pb::mon::Track tr;
+    tr.part = 1;
+    tr.ch   = pb::mon::Channel::RotX;
+    tr.amp  = 20;
+    m.poses[1].tracks.push_back(tr);
+    tr.ch  = pb::mon::Channel::Z;
+    tr.amp = 1.5f;
+    m.poses[0].tracks.push_back(tr);
+    m.shine = 0.6f;
+    m.ensureRoot();
+    m.fixPoseLengths();
+    CHECK(m.solids[1].detail == 16);
+    const std::string xml = pb::mon::toXml(m);
+    pb::mon::Model r;
+    std::string err;
+    CHECK(pb::mon::fromXml(xml, r, &err));
+    check(err.empty(), err);
+    CHECK(r.view == pb::mon::View::Mesh && r.solids.size() == 2 && std::abs(r.shine - 0.6f) < 1e-4f);
+    CHECK(r.solids[0].prim == pb::mon::Prim::Cylinder && r.solids[1].prim == pb::mon::Prim::Pyramid);
+    CHECK(std::abs(r.solids[0].rx - 15.f) < 1e-4f && std::abs(r.solids[0].taper - 0.5f) < 1e-4f);
+    CHECK(r.solids[0].color == 0xff336699u && r.solids[0].part == 1 && r.parts[1].pivotZ == 6.f);
+    CHECK(r.poses[1].tracks.size() == 1 && r.poses[1].tracks[0].ch == pb::mon::Channel::RotX);
+    CHECK(r.poses[0].tracks.size() == 1 && r.poses[0].tracks[0].ch == pb::mon::Channel::Z);
+    CHECK(pb::mon::toXml(r) == xml);
+    // the examples from the mesh editor are loaded with the other monsters
+    for (const char* name : {"beispiel_golem", "beispiel_auge"})
+    {
+        const int id = ll::custom_monster_type(name);
+        check(id > 0, name);
+        if (id <= 0)
+            continue;
+        const auto model = pb::mon::Library::get().model(ll::monster_type_db[id].custom_slot);
+        CHECK(model && model->view == pb::mon::View::Mesh && !model->solids.empty());
+    }
+}
+
 TEST(game_string_lists)
 {
     CHECK(ll::compare_string_lists("slowed|poisoned", "poisoned"));

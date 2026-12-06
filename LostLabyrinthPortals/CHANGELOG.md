@@ -6,6 +6,16 @@ Alle Änderungen auf dem Branch `claude/LostLabyrinthPortals` (aismann/animatoon
 
 ## 06.12.2026
 
+### Mesh-Editor
+- **Neuer Editor im Hauptmenü** (MESHHASH): Hier baust Du 3D-Monster aus Box, Kugel, Zylinder/Kegel und Pyramide, hängst sie an bewegliche Teile, animierst sie und gibst ihnen Werte und Verhalten. Bedienung steht in der README.
+  - Das Format ist dasselbe wie beim Monster-Editor: `view="mesh"`, `<solid prim part pos size rot taper detail color/>`, `pivot_z` an den Teilen und `shine` am Modell.
+  - Neue Animationskanäle `rot_x`, `rot_y` und `z`.
+  - Gezeichnet wird in 3D über `CustomMonsterShape` und `Soft3D.h`. Für die Blickrichtung dreht sich das Modell selbst.
+  - Beispiele `beispiel_golem` (Steingolem) und `beispiel_auge` (Schwebendes Auge) liegen in `Content/monsters/` und `manifest.txt`.
+  - Neuer Build-Schalter `BUILD_MESHEDITOR` in `BuildConfig.h`. Alle 15 Kombinationen bauen.
+  - Neue Datei `Source/game/MeshEditor.cpp`, deshalb CMake neu konfigurieren.
+  - Test `monster_mesh_model`.
+
 ### 3D-Monster
 - **Kristallwächter** (b4872d0): Das erste echte 3D-Monster. Es besteht aus Dreiecks-Meshes mit Drehung, Perspektive, schräger Kamera, Licht von links oben, Back-Face-Culling und Tiefensortierung. Gerendert wird in Software und gezeichnet nur mit DrawNode (`CrystalShape.cpp`), deshalb funktioniert er mit dem Sprite-Backen, allen Zeichenmodi und allen Plattformen.
   - Ein schwebender Kern mit vier kreisenden Splittern. Beim Kampf schießen die Splitter nach vorn, beim Tod zerspringt der Kern in seine Flächen.

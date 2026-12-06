@@ -312,4 +312,8 @@
     <text language="English">Save slot</text>
 	<text language="Deutsch">Spielstand</text>
   </message>
+  <message id="79">
+    <text language="English">Mesh Editor</text>
+	<text language="Deutsch">Mesh-Editor</text>
+  </message>
 </Lost_Labyrinth_Messages>

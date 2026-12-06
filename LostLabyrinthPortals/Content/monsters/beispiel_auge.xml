@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<monster_model version="1" name="beispiel_auge" view="mesh" shine="0.7" outline="0.7" outline_color="ff1a1410" seam="0.35">
+  <trace colors="6" detail="96" simplify="0.8" min_area="6" smooth="1" alpha_cut="128" key_background="yes" bg_tolerance="40" flip_x="no" rotate="0" fill="0.9" auto_rig="yes"/>
+  <game id="0" name_en="Floating Eye" name_de="Schwebendes Auge" level="3" hitpoints="14" attack="55" defense="25" strength="3" armor="0" speed="2" regeneration="0" flying="yes" random="no" tile="4"/>
+  <behavior type="keep_distance" aggro="0" flee_hp="30" wander="30" radius="3" pack_min="2"/>
+  <part name="root" role="root" parent="-1" pivot="0,0"/>
+  <part name="eye" role="body" parent="0" pivot="0,0" pivot_z="14.3"/>
+  <part name="iris" role="head" parent="1" pivot="0,0" pivot_z="14.3"/>
+  <part name="ring" role="other" parent="1" pivot="0,0" pivot_z="14.3"/>
+  <solid prim="sphere" part="1" pos="0,0,14.3" size="11.7,11.7,11.7" detail="12" color="ffe2dcce"/>
+  <solid prim="cylinder" part="2" pos="0,5.525,14.3" size="5.2,5.2,1.04" rot="90,0,0" detail="12" color="ff3caa5a"/>
+  <solid prim="cylinder" part="2" pos="0,5.98,14.3" size="2.6,2.6,0.52" rot="90,0,0" detail="10" color="ff0a0a0c"/>
+  <solid prim="sphere" part="3" pos="6.437,6.432,14.3" size="2.86,2.86,2.86" detail="6" color="ffbe965a"/>
+  <solid prim="sphere" part="3" pos="-6.432,6.437,14.3" size="2.86,2.86,2.86" detail="6" color="ffbe965a"/>
+  <solid prim="sphere" part="3" pos="-6.437,-6.432,14.3" size="2.86,2.86,2.86" detail="6" color="ffbe965a"/>
+  <solid prim="sphere" part="3" pos="6.432,-6.437,14.3" size="2.86,2.86,2.86" detail="6" color="ffbe965a"/>
+  <pose name="idle" length="4">
+    <track part="1" channel="z" amp="1.04" cycles="2"/>
+    <track part="2" channel="rot" amp="25" cycles="1"/>
+    <track part="2" channel="rot_x" amp="10" cycles="2" phase="0.25"/>
+    <track part="3" channel="rot" amp="180" cycles="1"/>
+  </pose>
+  <pose name="run" length="0.5">
+    <track part="1" channel="rot_x" amp="12" cycles="0" phase="0.25"/>
+    <track part="1" channel="z" amp="0.65" cycles="2"/>
+    <track part="3" channel="rot" amp="360" cycles="1"/>
+  </pose>
+  <pose name="fight" length="0.6">
+    <track part="1" channel="y" keys="0:0 0.4:3.9 1:0"/>
+    <track part="1" channel="bright" keys="0:0 0.4:0.5 1:0"/>
+  </pose>
+  <pose name="dead" length="2.4">
+    <track part="0" channel="z" keys="0:0 0.35:-7.8 1:-7.8"/>
+    <track part="1" channel="bright" keys="0:0 0.4:-0.6 1:-0.6"/>
+    <track part="0" channel="alpha" keys="0:0 0.6:0 1:-1"/>
+  </pose>
+</monster_model>

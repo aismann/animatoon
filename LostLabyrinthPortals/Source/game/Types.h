@@ -32,7 +32,7 @@ constexpr int MAX_NUMBER_OF_MONSTER_AFFLICTIONS = 5;
 constexpr int MAX_NUMBER_OF_ITEMS = 255;
 constexpr int MAX_NUMBER_OF_ITEM_ABILITY_BONI = 5;
 constexpr int MAX_NUMBER_OF_ITEM_UNEQUIP_CLASSES = 5;
-constexpr int MAX_NUMBER_OF_MESSAGES = 79;
+constexpr int MAX_NUMBER_OF_MESSAGES = 80;
 constexpr int MAX_SAVE_SLOTS = 5;
 constexpr int SETTING_MAP_SCREEN_SCROLLING_STEP = 2;
 constexpr int INVENTORY_ROWS = 6;
@@ -127,7 +127,8 @@ enum Msg
     MESSAGE_SETTINGS_DRAW_MODE,   // id 75: settings "Drawing mode" (DrawNode / Sprite / SpritePolygon)
     MESSAGE_MENU_SPLASH_MONSTER_EDITOR,  // id 76: main menu "Monster Editor"
     MESSAGE_SETTINGS_SPRITE_FILTER,      // id 77: settings "Sprite filter" (Normal / xBRZ 2x / 3x / 4x)
-    MESSAGE_MENU_SPLASH_SAVE_SLOT        // id 78: main menu "Save slot"
+    MESSAGE_MENU_SPLASH_SAVE_SLOT,       // id 78: main menu "Save slot"
+    MESSAGE_MENU_SPLASH_MESH_EDITOR      // id 79: main menu "Mesh Editor"
 };
 
 // sprite sheets (ids into pb::Platform sheets, filled by load_sprites())

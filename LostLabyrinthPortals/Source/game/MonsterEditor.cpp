@@ -129,6 +129,9 @@ std::string channelText(Channel c)
     case Channel::ScaleX: return T("Scale X", "Skalieren X");
     case Channel::ScaleY: return T("Scale Y", "Skalieren Y");
     case Channel::Bright: return T("Brightness", "Helligkeit");
+    case Channel::RotX: return T("Turn X (3D)", "Drehen X (3D)");
+    case Channel::RotY: return T("Turn Y (3D)", "Drehen Y (3D)");
+    case Channel::Z: return T("Move Z (3D)", "Verschieben Z (3D)");
     default: return T("Opacity", "Deckkraft");
     }
 }
@@ -992,12 +995,12 @@ void tabAnimation()
         numRow(T("Channel", "Kanal"), channelText(t.ch), [] {
             pushUndo();
             Track& q = g_m.poses[(size_t)g_pose].tracks[(size_t)g_track];
-            q.ch     = (Channel)(((int)q.ch + (int)Channel::COUNT - 1) % (int)Channel::COUNT);
+            q.ch     = (Channel)(((int)q.ch + kChannels2D - 1) % kChannels2D);  // 3D channels: mesh editor
             changed(false);
         }, [] {
             pushUndo();
             Track& q = g_m.poses[(size_t)g_pose].tracks[(size_t)g_track];
-            q.ch     = (Channel)(((int)q.ch + 1) % (int)Channel::COUNT);
+            q.ch     = (Channel)(((int)q.ch + 1) % kChannels2D);
             changed(false);
         });
         const float st = channelStep(t.ch);

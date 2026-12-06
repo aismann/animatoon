@@ -17,7 +17,7 @@ Finde Deinen Weg durch das verlorene Labyrinth: Kämpfe gegen Monster, sammle Ge
 | Spielstand | Wählt einen von 5 Speicherplätzen. Zu jedem Platz werden Charakter, Karte und Datum angezeigt. |
 | Einstellungen | Siehe unten. |
 | Anleitung / Hilfe, Credits | Text-Bildschirme (Hoch/Runter, Mausrad oder Wischen zum Scrollen). |
-| Map-Editor, Monster-Editor | Eingebaute Editoren (nur wenn sie mitgebaut sind, siehe *Build-Schalter*). |
+| Map-Editor, Monster-Editor, Mesh-Editor | Eingebaute Editoren (nur wenn sie mitgebaut sind, siehe *Build-Schalter*). |
 | Beenden | Programm beenden. |
 
 ## Steuerung im Spiel
@@ -109,7 +109,7 @@ Nach genug Erfahrung verteilst Du Punkte auf Eigenschaften (scrollbare Liste: Ze
 * **Lebenspunkte** gibt es an Schreinen/Tempeln der Alten Götter zurück, **Mana** am Ley-Nexus (kleines Pentagramm).
 * **Portale** führen auf andere Karten, und **Dungeon-Eingänge** in zufällig erzeugte Ebenen.
 * **Fallen** und verborgene Schätze findest Du mit **Wahrnehmung** bzw. **Fallenkunde**. Verschlossene Türen und Truhen öffnest Du mit Schlüssel oder **Schlösser knacken** (ein Versuch pro Schloss).
-* Monster haben Verhalten (aggressiv, fliehen bei wenig Lebenspunkten, wandern, bewachen, Rudel). Einige sind animierte Vektor-Monster (Spinnen, Ameisenlöwe, Skorpion, Tiger, Zombie), dazu kommen eigene aus dem Monster-Editor.
+* Monster haben Verhalten (aggressiv, fliehen bei wenig Lebenspunkten, wandern, bewachen, Rudel). Einige sind animierte Vektor-Monster (Spinnen, Ameisenlöwe, Skorpion, Tiger, Zombie), andere sind echte 3D-Monster (Kristallwächter, 3D-Spinne), dazu kommen eigene aus dem Monster- und dem Mesh-Editor.
 
 ## Einstellungen
 
@@ -157,9 +157,27 @@ Hauptmenü → **Monster-Editor**. Macht aus einem Bild (`Content/monster_images
 * Tasten: **1–4** Pose wählen, **Leertaste** Animation abspielen/anhalten, **Z** rückgängig, **ESC** verlassen.
 * Gespeichert als `monsters/<name>.xml`. Eigene Monster bekommen Typ-IDs ab 200 und erscheinen im Spiel und im Map-Editor.
 
+## Mesh-Editor
+
+Hauptmenü → **Mesh-Editor**. Baut 3D-Monster aus Grundkörpern (**Box, Kugel, Zylinder/Kegel, Pyramide**). Sie werden wie Kristallwächter und 3D-Spinne in Software mit Licht und schräger Kamera gezeichnet.
+
+* Start: **Leer**, **Beispiel Golem** oder **Beispiel Auge**, oder ein gespeichertes Mesh-Monster laden.
+* Reiter:
+  * **Teile**: Teile-Baum (Körper, Kopf, Arme, Beine ...) mit Eltern-Teil, Rolle und Drehpunkt (x, y, z). „Drehpunkt = Mitte“ setzt ihn auf die Mitte der Körper des Teils.
+  * **Körper**: Grundkörper des gewählten Teils mit Form, Teil, Position, Größe, Drehung (x/y/z), Verjüngung (0 = Spitze, 1 = gerade), Detail (Kanten), Farbe (RGB oder Hex), Kopieren, gespiegelt Kopieren (links/rechts) und Löschen. Dazu der Glanz des ganzen Modells.
+  * **Animation**: Posen Ruhe, Laufen, Kampf und Tod. Spuren pro Teil sind Wellen plus Keys, zusätzlich zu den 2D-Kanälen gibt es **Drehen X** (nicken, vor/zurück schwingen), **Drehen Y** (seitlich kippen) und **Höhe Z**.
+  * **KI & Werte**: wie im Monster-Editor.
+* Koordinaten: Ein Kartenfeld hat 32 Einheiten, (0,0) ist die Feldmitte am Boden, z zeigt nach oben, und das Monster schaut nach +y.
+* Tasten:
+  * **Klick** in die Vorschau wählt einen Körper.
+  * **Pfeile** verschieben ihn passend zur Blickrichtung, **Bild hoch/runter** ändern die Höhe, **Entf** löscht ihn.
+  * **R** dreht die Vorschau, **Leertaste** spielt ab, **1–4** wählen die Pose, **Z** macht rückgängig, **ESC** beendet.
+* Gespeichert wird im selben Format wie beim Monster-Editor (`monsters/<name>.xml` mit `view="mesh"` und `<solid .../>`), mit Typ-IDs ab 200. Das Monster gibt es sofort im Spiel und im Map-Editor.
+* Beispiele im Spiel: `beispiel_golem` und `beispiel_auge`.
+
 ## Build-Schalter
 
-In `Source/BuildConfig.h`: `BUILD_GAME`, `BUILD_MAPEDITOR`, `BUILD_MONSTEREDITOR`. Auskommentieren lässt den Teil weg (mindestens einer muss an sein). Mit `LL_BUILD_CONFIG_EXTERNAL` kommen die Schalter vom Compiler.
+In `Source/BuildConfig.h`: `BUILD_GAME`, `BUILD_MAPEDITOR`, `BUILD_MONSTEREDITOR`, `BUILD_MESHEDITOR`. Auskommentieren lässt den Teil weg (mindestens einer muss an sein). Mit `LL_BUILD_CONFIG_EXTERNAL` kommen die Schalter vom Compiler.
 
 ## Lizenzhinweis
 
