@@ -162,6 +162,8 @@ int creature_kind(int monster_type)
         return pb::CREATURE_ZOMBIE;
     if (cls.find("crystal") != std::string::npos)
         return pb::CREATURE_CRYSTAL;
+    if (cls.find("spider3d") != std::string::npos)  // before the other spider checks
+        return pb::CREATURE_SPIDER3D;
     if (mt.tile == 23 || name.find("scorpion") != std::string::npos)  // Black Scorpion
         return pb::CREATURE_SCORPION;
     // class "drawnode" marks a monster type explicitly as DrawNode monster (e.g. type 71, the animated giant
@@ -183,6 +185,8 @@ int creature_variant(int monster_type)
         return pb::lcase(monster_type_db[monster_type].class_).find("pale") != std::string::npos ? 1 : 0;
     if (kind == pb::CREATURE_CRYSTAL)  // "ice" in the class: crystalshape::VARIANT_ICE
         return pb::lcase(monster_type_db[monster_type].class_).find("ice") != std::string::npos ? 1 : 0;
+    if (kind == pb::CREATURE_SPIDER3D)  // "pale" in the class: spider3dshape::VARIANT_PALE
+        return pb::lcase(monster_type_db[monster_type].class_).find("pale") != std::string::npos ? 1 : 0;
     if (kind == pb::CREATURE_TIGER)  // "white" in the class: tigershape::VARIANT_WHITE
         return pb::lcase(monster_type_db[monster_type].class_).find("white") != std::string::npos ? 1 : 0;
     if (kind != pb::CREATURE_SPIDER)

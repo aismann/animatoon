@@ -11,6 +11,9 @@ Alle Änderungen auf dem Branch `claude/LostLabyrinthPortals` (aismann/animatoon
   - Ein schwebender Kern mit vier kreisenden Splittern. Beim Kampf schießen die Splitter nach vorn, beim Tod zerspringt der Kern in seine Flächen.
   - Typ 74 Kristallwächter (Amethyst) und Typ 75 Eiskristall („ice“ in der Klasse), beide im Hidden Valley.
   - Für die Blickrichtung wird das Modell selbst gedreht, deshalb bleibt das Licht an seinem Platz.
+- **3D-Spinne**: ein facettierter Körper (Hinterleib mit Zeichnung, Vorderkörper), acht Beine mit je zwei Gliedern und hohem Knie in einem abwechselnden Vierbein-Gang, dazu Kiefer, Taster und Augen. Beim Kampf richtet sie sich auf, hebt die Vorderbeine und beißt. Beim Tod dreht sie sich auf den Rücken und zieht die Beine an.
+  - Typ 76 Jagdspinne (braun) und Typ 77 Bleiche Höhlenspinne („pale“), beide giftig und im Hidden Valley.
+  - Der 3D-Renderer liegt jetzt gemeinsam in `Source/Soft3D.h` (Meshes, Röhren, Ellipsoide, Kamera, Licht).
 
 ### Charakter-Bildschirm
 - **Körperzustand** unter der Figur (be092e5, 3eaaacd, 8354f20):

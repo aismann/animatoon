@@ -12,6 +12,7 @@
 #include "TigerShape.h"
 #include "ZombieShape.h"
 #include "CrystalShape.h"
+#include "Spider3DShape.h"
 #include "CustomMonsterShape.h"
 #include "pb/MonsterModel.h"
 #include "WebShape.h"
@@ -127,6 +128,8 @@ CreatureTiming creatureTiming(int kind, int variant)
         return {pb::mon::kFightLength, pb::mon::kDeadLength, 4.f, 0.5f};
     case pb::CREATURE_ANTLION:
         return {antlionshape::kPoseFight, antlionshape::kPoseDead, antlionshape::kLoopIdle, antlionshape::kLoopRun};
+    case pb::CREATURE_SPIDER3D:
+        return {spider3dshape::kPoseFight, spider3dshape::kPoseDead, spider3dshape::kLoopIdle, spider3dshape::kLoopRun};
     case pb::CREATURE_CRYSTAL:
         return {crystalshape::kPoseFight, crystalshape::kPoseDead, crystalshape::kLoopIdle, crystalshape::kLoopRun};
     case pb::CREATURE_ZOMBIE:
@@ -230,6 +233,9 @@ void drawCreature(DrawNode* d, int kind, int variant, pb::CreaturePose pose, flo
         break;
     case pb::CREATURE_CRYSTAL:
         crystalshape::draw(d, variant, pose, t, alpha);
+        break;
+    case pb::CREATURE_SPIDER3D:
+        spider3dshape::draw(d, variant, pose, t, alpha);
         break;
     case pb::CREATURE_SPIDER:
     default:
@@ -986,6 +992,11 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
                 // 3D mesh: the shape turns the model itself, so the light stays where it is (upper left)
                 rotation     = 0.f;
                 slot.variant = c.variant + crystalshape::VARIANT_COUNT * (c.facing & 3);
+            }
+            if (c.sheet == pb::CREATURE_SPIDER3D)
+            {
+                rotation     = 0.f;  // 3D mesh, turned by the shape (see above)
+                slot.variant = c.variant + spider3dshape::VARIANT_COUNT * (c.facing & 3);
             }
             const Vec2 pos(c.x + c.w * 0.5f, kH - c.y - c.h * 0.5f);
             auto* n = slot.node;

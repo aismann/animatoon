@@ -1,8 +1,7 @@
 // Lost Labyrinth: Portals - Axmol port
-// Crystal sentinel, see CrystalShape.h. A tiny software 3D renderer for DrawNode:
-// meshes (vertices + triangles) -> rotate / move -> perspective from above -> back-face culling ->
-// flat lighting per face -> sort far to near -> drawColoredTriangle.
+// Crystal sentinel, see CrystalShape.h; drawn with the software 3D renderer in Soft3D.h.
 #include "CrystalShape.h"
+#include "Soft3D.h"
 
 #include <algorithm>
 #include <array>
@@ -14,80 +13,7 @@ using namespace ax;
 
 namespace
 {
-constexpr float kPi  = std::numbers::pi_v<float>;
-constexpr float kTau = 2.f * kPi;
-
-// ---------------------------------------------------------------- 3D math
-struct V3
-{
-    float x = 0, y = 0, z = 0;
-};
-constexpr V3 operator+(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
-constexpr V3 operator-(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
-constexpr V3 operator*(V3 a, float f) { return {a.x * f, a.y * f, a.z * f}; }
-constexpr float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-constexpr V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
-V3 normalized(V3 a)
-{
-    const float l = std::sqrt(dot(a, a));
-    return l > 1e-6f ? a * (1.f / l) : V3{0, 0, 1};
-}
-
-// rotation matrix (rows)
-struct M3
-{
-    V3 r0{1, 0, 0}, r1{0, 1, 0}, r2{0, 0, 1};
-    V3 operator*(V3 v) const { return {dot(r0, v), dot(r1, v), dot(r2, v)}; }
-};
-M3 mul(const M3& a, const M3& b)
-{
-    const V3 c0{b.r0.x, b.r1.x, b.r2.x}, c1{b.r0.y, b.r1.y, b.r2.y}, c2{b.r0.z, b.r1.z, b.r2.z};
-    return {{dot(a.r0, c0), dot(a.r0, c1), dot(a.r0, c2)},
-            {dot(a.r1, c0), dot(a.r1, c1), dot(a.r1, c2)},
-            {dot(a.r2, c0), dot(a.r2, c1), dot(a.r2, c2)}};
-}
-M3 rotZ(float a)
-{
-    const float c = std::cos(a), s = std::sin(a);
-    return {{c, -s, 0}, {s, c, 0}, {0, 0, 1}};
-}
-M3 rotX(float a)
-{
-    const float c = std::cos(a), s = std::sin(a);
-    return {{1, 0, 0}, {0, c, -s}, {0, s, c}};
-}
-M3 rotY(float a)
-{
-    const float c = std::cos(a), s = std::sin(a);
-    return {{c, 0, s}, {0, 1, 0}, {-s, 0, c}};
-}
-
-// ---------------------------------------------------------------- meshes
-struct Mesh3D
-{
-    std::vector<V3> v;
-    std::vector<std::array<int, 3>> tri;  // counter-clockwise seen from outside
-};
-
-// double pyramid with n sides: radius r, tip heights top / bottom (bottom < 0)
-Mesh3D bipyramid(int n, float r, float top, float bottom)
-{
-    Mesh3D m;
-    for (int i = 0; i < n; ++i)
-    {
-        const float a = kTau * i / n;
-        m.v.push_back({std::cos(a) * r, std::sin(a) * r, 0});
-    }
-    m.v.push_back({0, 0, top});
-    m.v.push_back({0, 0, bottom});
-    for (int i = 0; i < n; ++i)
-    {
-        const int j = (i + 1) % n;
-        m.tri.push_back({i, j, n});      // upper half
-        m.tri.push_back({j, i, n + 1});  // lower half
-    }
-    return m;
-}
+using namespace soft3d;
 
 const Mesh3D& coreMesh()
 {
@@ -100,76 +26,6 @@ const Mesh3D& shardMesh()
     return m;
 }
 
-// ---------------------------------------------------------------- renderer
-constexpr float kCamera = 70.f;  // camera distance (perspective strength)
-// the camera looks down at the floor tilted by this angle (0 = straight from above), so the height of the
-// crystal is visible; it stays the same for every facing because the model is turned, not the node
-constexpr float kPitch = 0.62f;
-const V3 kLight = normalized({-0.45f, 0.35f, 0.82f});  // from the upper left, above
-
-struct Face
-{
-    std::array<Vec2, 3> p;
-    float depth;  // mean z: higher = nearer to the camera
-    Color c;
-};
-
-struct Scene3D
-{
-    std::vector<Face> faces;
-    Vec2 center;  // floor point (x 0, y 0, z 0) on the node
-    M3 yaw;       // facing: the whole model is turned, the light stays fixed
-
-    Vec2 project(V3 w) const { return projectTurned(yaw * w); }
-    static float depthOf(V3 w) { return w.z * std::cos(kPitch) - w.y * std::sin(kPitch); }
-    Vec2 projectTurned(V3 w) const
-    {
-        const float sy = w.y * std::cos(kPitch) + w.z * std::sin(kPitch);
-        const float s  = kCamera / (kCamera - std::min(depthOf(w), kCamera - 5.f));
-        return center + Vec2(w.x * s, sy * s);
-    }
-
-    // adds the mesh rotated by rot, moved to pos; face colour = base * light
-    void add(const Mesh3D& m, const M3& rot, V3 pos, Color base, float glow, float scale = 1.f)
-    {
-        std::vector<V3> w(m.v.size());
-        for (size_t i = 0; i < m.v.size(); ++i)
-            w[i] = rot * (m.v[i] * scale) + pos;
-        for (const auto& t : m.tri)
-            addTri(w[t[0]], w[t[1]], w[t[2]], base, glow);
-    }
-
-    void addTri(V3 a, V3 b, V3 c, Color base, float glow)
-    {
-        a = yaw * a;
-        b = yaw * b;
-        c = yaw * c;
-        const Vec2 pa = projectTurned(a), pb = projectTurned(b), pc = projectTurned(c);
-        // back-face culling on the projected winding (camera looks down -z)
-        if ((pb.x - pa.x) * (pc.y - pa.y) - (pb.y - pa.y) * (pc.x - pa.x) <= 0.f)
-            return;
-        const V3 n      = normalized(cross(b - a, c - a));
-        const float dif = std::max(0.f, dot(n, kLight));
-        // crystal: some ambient, strong diffuse, a sharp highlight on faces turned to the light
-        const float spec = std::pow(std::max(0.f, dot(n, normalized(kLight + V3{0, 0, 1}))), 12.f);
-        const float l    = 0.38f + 0.75f * dif + glow;
-        Color col(std::min(1.f, base.r * l + spec * 0.8f), std::min(1.f, base.g * l + spec * 0.8f),
-                  std::min(1.f, base.b * l + spec * 0.8f), base.a);
-        faces.push_back({{pa, pb, pc}, (depthOf(a) + depthOf(b) + depthOf(c)) / 3.f, col});
-    }
-
-    void flush(DrawNode* d)
-    {
-        std::stable_sort(faces.begin(), faces.end(), [](const Face& x, const Face& y) { return x.depth < y.depth; });
-        for (const auto& f : faces)
-        {
-            const Color c3[3] = {f.c, f.c, f.c};
-            d->drawColoredTriangle(f.p.data(), c3);
-        }
-        faces.clear();
-    }
-};
-
 struct Look
 {
     Color core, shard, glow;
@@ -179,11 +35,6 @@ const Look kLooks[crystalshape::VARIANT_COUNT] = {
     {Color(0.30f, 0.70f, 0.95f, 1.f), Color(0.85f, 0.95f, 1.00f, 1.f), Color(0.55f, 0.90f, 1.00f, 1.f)},  // ice
 };
 
-float smooth01(float x)
-{
-    x = std::clamp(x, 0.f, 1.f);
-    return x * x * (3.f - 2.f * x);
-}
 }  // namespace
 
 namespace crystalshape

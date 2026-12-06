@@ -235,4 +235,12 @@
 	<monster id="75" name="Ice Crystal" tile="47" attack="70" defense="20" strength="5" hitpoints="22" armor="4" level="4" speed="3" class="elemental|crystal|ice|flying|drawnode" immune="mind|illusion|poison|cold" vulnerable="fire">
 		<name language="Deutsch">Eiskristall</name>
 	</monster>
+	<monster id="76" name="Hunting Spider" tile="2" attack="70" defense="15" strength="4" hitpoints="14" armor="1" level="3" speed="5" class="spider|animal|spider3d">
+		<name language="Deutsch">Jagdspinne</name>
+		<affliction class="poison" chance="30" value="3" randomized="yes" attribute_name="Poisoned"/>
+	</monster>
+	<monster id="77" name="Pale Cave Spider" tile="2" attack="70" defense="15" strength="4" hitpoints="14" armor="1" level="3" speed="5" class="spider|animal|spider3d|pale">
+		<name language="Deutsch">Bleiche Höhlenspinne</name>
+		<affliction class="poison" chance="30" value="3" randomized="yes" attribute_name="Poisoned"/>
+	</monster>
 </Lost_Labyrinth_Monster>
