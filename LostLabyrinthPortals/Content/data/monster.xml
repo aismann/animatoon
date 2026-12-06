@@ -229,4 +229,10 @@
 	<monster id="73" name="Zombie" tile="41" attack="60" defense="5" strength="4" hitpoints="18" armor="0" level="3" speed="2" class="undead|humanoid|zombie" immune="mind|illusion|death">
 		<name language="Deutsch">Zombie</name>
 	</monster>
+	<monster id="74" name="Crystal Sentinel" tile="47" attack="70" defense="20" strength="5" hitpoints="22" armor="4" level="4" speed="3" class="elemental|crystal|flying|drawnode" immune="mind|illusion|poison" vulnerable="crush">
+		<name language="Deutsch">Kristallwächter</name>
+	</monster>
+	<monster id="75" name="Ice Crystal" tile="47" attack="70" defense="20" strength="5" hitpoints="22" armor="4" level="4" speed="3" class="elemental|crystal|ice|flying|drawnode" immune="mind|illusion|poison|cold" vulnerable="fire">
+		<name language="Deutsch">Eiskristall</name>
+	</monster>
 </Lost_Labyrinth_Monster>
