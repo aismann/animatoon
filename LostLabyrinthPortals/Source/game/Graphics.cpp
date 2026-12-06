@@ -1083,9 +1083,11 @@ slot_info read_slot_info(int slot)
     const auto t = fs::last_write_time(file, ec);
     if (!ec)
     {
-        // file_clock -> system_clock -> local time (std::localtime: game thread only)
-        const auto sys = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
-            std::chrono::file_clock::to_sys(t));
+        // file time -> system_clock via the distance to "now" on both clocks (works with MSVC, libc++ and
+        // libstdc++ alike; file_clock::to_sys / clock_cast are not available everywhere), then local time
+        const auto sys = std::chrono::system_clock::now() +
+                         std::chrono::duration_cast<std::chrono::system_clock::duration>(
+                             t - std::filesystem::file_time_type::clock::now());
         const std::time_t tt = std::chrono::system_clock::to_time_t(sys);
         char when[32]        = {};
         if (const std::tm* lt = std::localtime(&tt))
