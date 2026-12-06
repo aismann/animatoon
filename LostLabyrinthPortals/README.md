@@ -2,6 +2,174 @@
 
 Port des PureBasic-Spiels [Lost-Labyrinth-Portals](https://github.com/aismann/Lost-Labyrinth-Portals) (3.0.2) nach C++ / **Axmol 3.0** (getestet mit dem `dev`-Stand `ec79d15`, Nachfolger von `v3.0.0-alpha34`).
 
+# Spielanleitung
+
+## Ziel
+
+Finde Deinen Weg durch das verlorene Labyrinth: Kämpfe gegen Monster, sammle Gegenstände und Gold, sammle Erfahrung und steigere damit Deine Eigenschaften. Du stirbst, wenn Deine Lebenspunkte auf 0 fallen oder Du verhungerst bzw. verdurstest. Das Spiel wird gespeichert, sobald Du ins Hauptmenü zurückgehst.
+
+## Hauptmenü
+
+| Eintrag | Funktion |
+|---|---|
+| Neues Spiel | Löscht den Spielstand im gewählten Platz und startet mit einem neuen Charakter (Eigenschaften verteilen, Startausrüstung). |
+| Spiel fortsetzen | Lädt den Spielstand des gewählten Platzes. |
+| Spielstand | Wählt einen von 5 Speicherplätzen. Zu jedem Platz werden Charakter, Karte und Datum angezeigt. |
+| Einstellungen | Siehe unten. |
+| Anleitung / Hilfe, Credits | Text-Bildschirme (Hoch/Runter, Mausrad oder Wischen zum Scrollen). |
+| Map-Editor, Monster-Editor | Eingebaute Editoren (nur wenn sie mitgebaut sind, siehe *Build-Schalter*). |
+| Beenden | Programm beenden. |
+
+## Steuerung im Spiel
+
+### Tastatur
+
+| Taste | Funktion |
+|---|---|
+| Pfeiltasten | Ein Feld laufen. Läufst Du in ein Monster, greifst Du es an (oder schleichst vorbei, siehe *Kampf*). |
+| **E** | Runde beenden. **E gedrückt halten** = eine Runde nach der anderen (nach 400 ms, dann alle 150 ms). Das stoppt automatisch, sobald ein neues Monster in Sicht kommt oder Du Schaden nimmst. |
+| **C** | Charakter-Bildschirm |
+| **I** | Inventar |
+| **P** | Gegenstände auf Deinem Feld aufheben |
+| **U** | Zauber / Kraft benutzen |
+| **M** | Automap: alle Felder, die Du auf dieser Karte schon gesehen hast |
+| **L** | Nachrichten-Log: die letzten 200 Meldungen |
+| **Tab** | Kreismenü um die Spielfigur öffnen |
+| **ESC** | Zurück ins Hauptmenü (speichert) |
+| **Return** | Bestätigen / weiter |
+| **ALT+X** | Programm beenden, **ohne** zu speichern |
+| **F2** | Zeichenmodus der DrawNode-Grafiken umschalten (DrawNode, Sprite, SpritePolygon), wird gespeichert |
+| T | Nur in Debug-Builds: Tränke neu mischen (Test) |
+
+### Maus und Touch
+
+* **Klick/Tippen auf ein Nachbarfeld**: ein Schritt in diese Richtung. **Gedrückt halten** (ab ca. 0,45 s): die Figur läuft weiter in Richtung Zeiger.
+* **Klick/Tippen auf ein weiter entferntes Feld**: Die Figur läuft auf dem kürzesten bekannten Weg dorthin (nur über schon gesehene, freie Felder, nicht durch Monster oder Portale). Der Lauf stoppt bei einer Taste, einem Klick, an einem Portal, wenn der Weg blockiert ist, ein neues Monster auftaucht oder Du Schaden nimmst.
+* **Klick/Tippen auf die Spielfigur**: Kreismenü mit P (Aufheben), I (Inventar), E (Runde beenden), U (Kraft), C (Charakter), M (Automap), L (Log), Esc (Hauptmenü), OK.
+* **Klick/Tippen auf die Meldungsleiste unten links** (Gegenstand-Symbol + „Hier liegt ...“): Gegenstände aufheben wie mit P.
+* Das **X** oben in der Mitte schließt Bildschirme, **OK** daneben bestätigt (z. B. beim Aufheben).
+
+### Bildschirm-Tasten (Touch-Controller)
+
+In den Einstellungen unter „Bildschirm-Tasten“ einschaltbar (Standard: aus): Steuerkreuz links unten, Knöpfe C U P I E rechts unten, Esc oben links, OK oben rechts. Die Knöpfe schicken dieselben Tasten wie die Tastatur, gedrückte Tasten leuchten auf.
+
+### Menüs und Listen
+
+* Tastatur: Hoch/Runter (Bild hoch/runter) wählt, **Return** bestätigt, **ESC** geht zurück.
+* Maus: Zeigen wählt einen Eintrag, Klick bestätigt.
+* Touch: Erstes Tippen wählt, zweites Tippen bestätigt. Lange Listen per Wischen oder Mausrad scrollen.
+
+## Bildschirme
+
+### Inventar (I)
+
+Raster mit 6 × 6 Plätzen, jeder Gegenstand belegt einen eigenen Platz (mit `stack_items="yes"` werden gleiche Gegenstände gestapelt). Pfeiltasten oder Zeigen bewegen den Cursor, Return/Klick öffnet das Gegenstand-Menü: ausrüsten bzw. ablegen, benutzen (je nach Gegenstand z. B. essen, trinken, lesen, zappen), fallen lassen und alle fallen lassen. Scrollen per Wischen, Mausrad oder Scrollleiste.
+
+**Ausrüstungsregeln:**
+* Zwei Hände: zwei Einhandwaffen **oder** Einhandwaffe + Schild. Ein drittes Hand-Item ersetzt das zuerst angelegte.
+* Eine **Zweihandwaffe** belegt beide Hände. Kein Schild und keine weitere Waffe. Wird sie angelegt, werden Schild und andere Waffen abgelegt, und umgekehrt.
+* Ringe: höchstens 2. Andere Klassen ersetzen sich gegenseitig, wie in `items.xml` (`<unequip>`) festgelegt.
+
+### Aufheben (P)
+
+Liste der Gegenstände auf dem Feld. **Leertaste** markiert/entmarkiert den gewählten Gegenstand, **A** markiert alle, **Return** oder **OK** hebt die markierten auf.
+
+### Kräfte (U)
+
+Raster aller bekannten Zauber/Kräfte. Return/Klick (Touch: zweites Tippen) öffnet ein Menü: **Kraft benutzen**, **Abbrechen**, **Markieren / Markierung entfernen**. **Leertaste** schaltet die Markierung um, und benutzte Kräfte bleiben orange markiert. Manche Kräfte brauchen ein Ziel: Das wählst Du mit den Pfeiltasten + Return oder per Klick/Tippen auf das Feld.
+
+### Charakter (C)
+
+* **Links**: alle Eigenschaften (Stärke, Geschicklichkeit, Intelligenz, Lebenspunkte, Mana, Angriff, Verteidigung, Tempo, Schaden, Kritischer Treffer, Schleichen, ... Licht, Rüstung, Kills, Erfahrung, Gold). Gelernte Zauberschulen und Talente erscheinen, sobald sie über 0 sind.
+* **Mitte**: Figur (Unisex-Skizze) mit 12 Ausrüstungsplätzen, jeweils mit Linie zur Körperstelle:
+  links Kopf, Hals, Umhang, rechte Hand, Ring, Füße. Rechts Brust, Gürtel, Fernwaffe, linke Hand, Ring, Lichtquelle.
+  Eine Zweihandwaffe erscheint in der linken Hand ausgegraut.
+* **Unter der Figur**: Körperzustand
+  * **Hunger** und **Durst** als Balken (grün, gelb, rot) mit Zustand („Satt“, „Hungrig“, „Am Verhungern“, „Kein Durst“, „Durstig“, „Am Verdursten“). Der Balken ist voll kurz vor dem Tod (Hunger 200, Durst 150). Beide steigen jede Runde um 1. Essen und Trinken senken sie.
+  * **Zustand**: aktive Effekte mit Symbol und Stärke: Keuchhusten, Schimmelkrankheit, Grabesfäule, Blind, Festgesetzt, Vergiftet, Magisches Schutzschild, Kampfeswut. Ohne Effekte steht dort „gesund“.
+
+### Automap (M)
+
+Übersicht der aktuellen Karte in kleinen Kacheln. Es werden nur Felder gezeigt, die Du schon im Lichtradius hattest. Die Automap wird mit der Karte gespeichert.
+
+### Nachrichten-Log (L)
+
+Die letzten 200 Meldungen (gleiche direkt hintereinander nur einmal), scrollbar mit Hoch/Runter, Bild hoch/runter, Mausrad oder Wischen. Wird nicht gespeichert, „Neues Spiel“ leert ihn.
+
+### Erfahrung
+
+Nach genug Erfahrung verteilst Du Punkte auf Eigenschaften (scrollbare Liste: Zeigen/Hoch/Runter wählt, Klick/Return steigert). Eigenschaften haben Obergrenzen, die von anderen Eigenschaften abhängen.
+
+## Spielregeln (Kurzfassung)
+
+* **Runden**: In jeder Runde hast Du so viele Schritte wie Dein **Tempo**. Danach (oder mit E) endet die Runde: Monster ziehen (alle gleichzeitig), das Licht brennt herunter, Hunger und Durst steigen, Effekte laufen ab.
+* **Kampf**: In ein Monster laufen = Angriff. Trefferchance = Angriff minus Verteidigung des Monsters (10 % bis 90 %). Ein **kritischer Treffer** tötet sofort, wenn er Schaden verursacht.
+* **Schleichen**: Mit Schleichen > 0 (und ohne Hinterhalt-Talent) versuchst Du, an Monstern vorbeizuschleichen, statt anzugreifen. Misslingt es, wird das Monster aufmerksam und greift an.
+* **Licht**: Der Lichtradius bestimmt, was Du siehst. Lichtquellen (Fackel, Laterne) verbrauchen Brennstoff. Nachtsicht erhöht den Radius.
+* **Lebenspunkte** gibt es an Schreinen/Tempeln der Alten Götter zurück, **Mana** am Ley-Nexus (kleines Pentagramm).
+* **Portale** führen auf andere Karten, und **Dungeon-Eingänge** in zufällig erzeugte Ebenen.
+* **Fallen** und verborgene Schätze findest Du mit **Wahrnehmung** bzw. **Fallenkunde**. Verschlossene Türen und Truhen öffnest Du mit Schlüssel oder **Schlösser knacken** (ein Versuch pro Schloss).
+* Monster haben Verhalten (aggressiv, fliehen bei wenig Lebenspunkten, wandern, bewachen, Rudel). Einige sind animierte Vektor-Monster (Spinnen, Ameisenlöwe, Skorpion, Tiger, Zombie), dazu kommen eigene aus dem Monster-Editor.
+
+## Einstellungen
+
+| Zeile | Werte | Gespeichert in `preferences.xml` |
+|---|---|---|
+| Musik | an / aus | `music` |
+| Soundeffekte | an / aus | `sfx` |
+| Sprache | alle Sprachen aus `messages.xml` (Deutsch, English) | `language` |
+| Bildschirm-Tasten | an / aus | `touch_controller` |
+| Zeichenmodus (F2) | DrawNode / Sprite / SpritePolygon | `draw_mode` |
+| Grafikfilter | Normal / xBRZ 2x / 3x / 4x (Standard xBRZ 2x) | `sprite_filter` |
+
+Bedienung: Hoch/Runter wählt die Zeile, Links/Rechts, Return oder Klick/Tippen ändert den Wert, ESC geht zurück. Der Speicherplatz (`save_slot`) wird über „Spielstand“ im Hauptmenü gewählt.
+
+Spielstände: Platz 1 = `savegame/`, Platz 2–5 = `savegame_2/` … `savegame_5/` im beschreibbaren Axmol-Verzeichnis.
+
+## Map-Editor
+
+Hauptmenü → **Map-Editor**. Karten laden, bearbeiten, neu anlegen und direkt testen.
+
+| Taste | Funktion |
+|---|---|
+| 1–8 | Werkzeug: 1 Kacheln, 2 Monster, 3 Gegenstände, 4 Dungeon, 5 Feld (alle Feld-Eigenschaften), 6 Löschen, 7 Verschieben, 8 Spinnennetze |
+| Tab | nächstes Werkzeug |
+| Entf | Löschen-Werkzeug |
+| Bild hoch / runter | Palette scrollen |
+| Return | Feld-Eigenschaften des Cursorfelds |
+| S / L | Speichern / Laden |
+| M | Karten-Eigenschaften („Karte ...“) |
+| E | Ereignisse (Übersicht, neu, bearbeiten, löschen, Verwandlungen) |
+| D | Dungeon-Ebene automatisch generieren |
+| W | Spinnennetze |
+| G | Raster an/aus |
+| Z | Rückgängig |
+| T | Test-Spiel. ESC oder Tod führt zurück in den Editor, der echte Spielstand bleibt unberührt. |
+| ESC | Editor verlassen (bei Rückfragen: J/Y/Return = ja, N = nein) |
+
+Alles ist auch per Maus/Touch über die Knöpfe erreichbar. Unter Windows speichert der Editor direkt nach `Content/maps` (neue Karten kommen in `manifest.txt`), auf Android nach `<writable>/editor/maps`. Ungespeicherte Arbeit liegt in `<writable>/editor/work/`.
+
+## Monster-Editor
+
+Hauptmenü → **Monster-Editor**. Macht aus einem Bild (`Content/monster_images/` oder eigener Pfad) ein animiertes Vektor-Monster.
+
+* Reiter **Bild** (Freistellen, Farben, Konturen), **Teile** (AutoRig: Körper, Beine, Flügel ... mit Körpertyp Insekt/Vierbeiner/Zweibeiner/Wurm/Blob/Flieger), **Animation** (Posen Ruhe/Laufen/Kampf/Tod), **KI & Werte** (Verhalten, Aggro, Fliehen, Wandern, Bewachen, Rudel, Kampfwerte).
+* Tasten: **1–4** Pose wählen, **Leertaste** Animation abspielen/anhalten, **Z** rückgängig, **ESC** verlassen.
+* Gespeichert als `monsters/<name>.xml`. Eigene Monster bekommen Typ-IDs ab 200 und erscheinen im Spiel und im Map-Editor.
+
+## Build-Schalter
+
+In `Source/BuildConfig.h`: `BUILD_GAME`, `BUILD_MAPEDITOR`, `BUILD_MONSTEREDITOR`. Auskommentieren lässt den Teil weg (mindestens einer muss an sein). Mit `LL_BUILD_CONFIG_EXTERNAL` kommen die Schalter vom Compiler.
+
+## Lizenzhinweis
+
+`Source/xbrz/` (xBRZ, für den Grafikfilter) steht unter **GPL-3.0**.
+
+---
+
+# Technik
+
+
 ## Aufbau
 
 | Pfad | Inhalt |
@@ -46,7 +214,7 @@ Spielstände und Einstellungen liegen im beschreibbaren Axmol-Verzeichnis (`~/.c
 
 ## Noch offen / nicht portiert
 
-* Der Karteneditor (`map_editor*.pb`) und `Debug.pb` sind nicht enthalten.
+* Der PureBasic-Karteneditor (`map_editor*.pb`) und `Debug.pb` sind nicht portiert, stattdessen gibt es den eingebauten Map-Editor (siehe oben).
 * ALT+Enter (Vollbild) ist nicht verdrahtet; das Fenster ist skalierbar.
-* Tastenbelegung ist fest (Pfeile, `C U P I E`), `config/keys.xml` war auch im Original leer.
+* Tastenbelegung ist fest (siehe *Steuerung im Spiel*), `config/keys.xml` war auch im Original leer.
 * Nur Linux wurde gebaut und getestet (unter Xvfb mit Software-OpenGL). Windows/macOS sollten mit der Axmol-Standardtoolchain bauen, sind aber ungetestet.
