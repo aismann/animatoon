@@ -6,6 +6,12 @@ Alle Änderungen auf dem Branch `claude/LostLabyrinthPortals` (aismann/animatoon
 
 ## 06.12.2026
 
+### 3D-Monster
+- **Kristallwächter** (b4872d0): Das erste echte 3D-Monster. Es besteht aus Dreiecks-Meshes mit Drehung, Perspektive, schräger Kamera, Licht von links oben, Back-Face-Culling und Tiefensortierung. Gerendert wird in Software und gezeichnet nur mit DrawNode (`CrystalShape.cpp`), deshalb funktioniert er mit dem Sprite-Backen, allen Zeichenmodi und allen Plattformen.
+  - Ein schwebender Kern mit vier kreisenden Splittern. Beim Kampf schießen die Splitter nach vorn, beim Tod zerspringt der Kern in seine Flächen.
+  - Typ 74 Kristallwächter (Amethyst) und Typ 75 Eiskristall („ice“ in der Klasse), beide im Hidden Valley.
+  - Für die Blickrichtung wird das Modell selbst gedreht, deshalb bleibt das Licht an seinem Platz.
+
 ### Charakter-Bildschirm
 - **Körperzustand** unter der Figur (be092e5, 3eaaacd, 8354f20):
   - Balken für Hunger und darunter Durst (grün, gelb, rot), mit Zustandstext wie „Satt“, „Hungrig“, „Am Verhungern“, „Kein Durst“, „Durstig“, „Am Verdursten“.
