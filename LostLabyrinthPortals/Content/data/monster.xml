@@ -243,4 +243,7 @@
 		<name language="Deutsch">Bleiche Höhlenspinne</name>
 		<affliction class="poison" chance="30" value="3" randomized="yes" attribute_name="Poisoned"/>
 	</monster>
+	<monster id="78" name="Ant Queen" tile="67" attack="75" defense="25" strength="6" hitpoints="30" armor="3" level="5" speed="2" class="ant3d|queen|insect|animal">
+		<name language="Deutsch">Ameisenkönigin</name>
+	</monster>
 </Lost_Labyrinth_Monster>

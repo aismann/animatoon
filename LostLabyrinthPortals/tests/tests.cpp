@@ -605,12 +605,18 @@ TEST(game_models_3d_switch)  // settings "3D models": spiders, ant lion, scorpio
     ll::preferences.models_3d = 1;
     CHECK(ll::creature_kind(widow) == pb::CREATURE_SPIDER3D && ll::creature_variant(widow) == 4);
     CHECK(ll::creature_kind(antlion) == pb::CREATURE_ANTLION3D);
+    // giant ant (type 68, sprite) becomes the 3D ant; the ant queen (type 78) is always 3D
+    CHECK(ll::creature_kind(68) == pb::CREATURE_ANT3D && ll::creature_variant(68) == 0);
+    CHECK(ll::creature_kind(78) == pb::CREATURE_ANT3D && ll::creature_variant(78) == 1);
+    ll::preferences.models_3d = 0;
+    CHECK(ll::creature_kind(68) < 0 && ll::creature_variant(68) < 0);
+    CHECK(ll::creature_kind(78) == pb::CREATURE_ANT3D && ll::creature_variant(78) == 1);
     ll::preferences.models_3d = saved;
 }
 
 TEST(mesh_editor_examples)  // every example of the mesh editor is a valid mesh model and survives the xml
 {
-    CHECK(ll::meshex::count() >= 14);
+    CHECK(ll::meshex::count() >= 16);
     for (int i = 0; i < ll::meshex::count(); ++i)
     {
         const pb::mon::Model m = ll::meshex::make(i);

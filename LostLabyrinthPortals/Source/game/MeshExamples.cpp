@@ -790,6 +790,107 @@ Model makeCrystal(bool ice)
     return m;
 }
 
+// ------------------------------------------------------------------ ant / ant queen (like Ant3DShape)
+Model makeAnt(bool queen)
+{
+    const uint32_t body = queen ? rgbf(0.22f, 0.13f, 0.08f) : rgbf(0.55f, 0.20f, 0.10f),
+                   gaster = queen ? rgbf(0.30f, 0.20f, 0.08f) : rgbf(0.40f, 0.14f, 0.08f),
+                   leg = queen ? rgbf(0.20f, 0.12f, 0.07f) : rgbf(0.45f, 0.17f, 0.09f),
+                   jaw = queen ? rgbf(0.12f, 0.06f, 0.03f) : rgbf(0.25f, 0.08f, 0.04f),
+                   eye = queen ? rgbf(0.60f, 0.45f, 0.10f) : rgbf(0.05f, 0.03f, 0.03f);
+    const float g  = queen ? 1.45f : 1.f;  // gaster size
+    Model m;
+    m.name  = queen ? "ameisenkoenigin3d" : "ameise3d";
+    m.view  = View::Mesh;
+    m.shine = queen ? 0.65f : 0.55f;
+    m.ensureRoot();
+    const float hz = 3.2f;
+    const int b    = addPart(m, "body", Role::Body, 0, 0, 0, hz);
+    const int head = addPart(m, "head", Role::Head, b, 0, 3.8f, hz + 0.4f);
+    const int gst  = addPart(m, "gaster", Role::Tail, b, 0, -1.6f, hz + 0.3f);
+    constexpr float angle[3] = {0.75f, 0.0f, -0.7f};
+    constexpr float reach[3] = {8.0f, 7.5f, 9.0f};
+    for (int side = -1; side <= 1; side += 2)
+        for (int k = 0; k < 3; ++k)
+        {
+            const V hip{side * 0.9f, 2.4f - 1.f * k, hz - 0.6f};
+            const V dir{side * std::cos(angle[k]), std::sin(angle[k]), 0};
+            const V foot{side * 0.9f + dir.x * reach[k], 2.0f - 1.f * k + dir.y * reach[k], 0};
+            V kn = hip * 0.45f + foot * 0.55f + V{dir.x * 0.8f, dir.y * 0.8f, 0};
+            kn.z = hip.z + 2.8f;
+            addLeg(m, b, {hip, kn, foot, 0.42f, 0.32f, 0.12f, leg, leg, leg}, side, k, (side < 0) == (k % 2 == 0), 16.f,
+                   12.f);
+        }
+    ell(m, b, {0, 1.6f, hz + 0.2f}, 1.4f, 2.4f, 1.3f, body, 8);
+    ell(m, b, {0, -1.1f, hz + 0.3f}, 0.7f, 0.8f, 0.9f, body, 6);
+    const V gc{0, -1.6f - 3.2f * g, hz + 0.3f + 0.4f * g};
+    ell(m, gst, gc, 2.6f * g, 3.4f * g, 2.2f * g, gaster, 10);
+    for (int i = -1; i <= 1; ++i)
+    {
+        const float f = g * (1.f - 0.15f * (float)std::abs(i));
+        ell(m, gst, gc + V{0, i * 1.3f * g, 0}, 2.7f * f, 0.45f * f, 2.3f * f, body, 10);
+    }
+    if (queen)  // two pairs of translucent wings lying back over the gaster
+        for (int side = -1; side <= 1; side += 2)
+            for (int pair = 0; pair < 2; ++pair)
+            {
+                const float spread = pair == 0 ? 0.28f : 0.5f;
+                const V root{side * 0.6f, 1.6f - pair * 0.8f, hz + 1.5f + pair * 0.1f};
+                const V c = root + V{side * std::sin(spread) * 5.f, -std::cos(spread) * 5.f, 0};
+                ell(m, b, c, 1.4f, 5.2f, 0.12f, 0x60d9e6ffu, 8);
+                m.solids.back().rz = side * spread * kDeg;
+            }
+    ell(m, head, {0, 5.4f, hz + 0.7f}, 1.9f, 1.8f, 1.5f, body, 8);
+    for (int side = -1; side <= 1; side += 2)
+    {
+        ell(m, head, {side * 1.55f, 5.9f, hz + 1.3f}, 0.45f, 0.45f, 0.45f, eye, 6);
+        // mandible
+        const V m0{side * 0.9f, 6.9f, hz + 0.1f};
+        const int j = addPart(m, side < 0 ? "jaw_L" : "jaw_R", Role::Other, head, m0.x, m0.y, m0.z, side);
+        const float open = 0.2f + 0.9f * 0.25f;
+        const V m1 = m0 + V{side * std::sin(open) * 1.6f, std::cos(open) * 1.6f, -0.2f};
+        const V m2 = m1 + V{-side * 0.9f * std::cos(open), 0.9f * std::sin(open) + 0.3f, 0.f};
+        rod(m, j, m0, m1, 0.35f, 0.28f, jaw);
+        rod(m, j, m1, m2, 0.28f, 0.06f, jaw);
+        wave(m, 0, j, Channel::Rot, 6.f * (float)-side, 3);
+        keys(m, 2, j, Channel::Rot,
+             {{0.f, 0.f}, {0.3f, 35.f * (float)-side}, {0.45f, 35.f * (float)-side}, {0.55f, 10.f * (float)side},
+              {1.f, 0.f}});
+        // antenna: shaft and whip, feeling around
+        const V a0{side * 0.7f, 6.6f, hz + 1.6f};
+        const V a1 = a0 + V{side * 1.0f, 0.6f, 2.0f};
+        const V a2 = a1 + V{side * 0.9f, 2.4f, -0.4f};
+        const int an = addPart(m, side < 0 ? "antenna_L" : "antenna_R", Role::Antenna, head, a0.x, a0.y, a0.z, side);
+        rod(m, an, a0, a1, 0.18f, 0.15f, leg, 4);
+        rod(m, an, a1, a2, 0.15f, 0.08f, leg, 4);
+        wave(m, 0, an, Channel::Rot, 18.f * (float)side, 4);
+        wave(m, 1, an, Channel::RotX, 12.f, 4);
+        keys(m, 3, an, Channel::RotX, {{0.f, 0.f}, {0.4f, -60.f}, {1.f, -60.f}});
+    }
+    m.poses[0].length = 6.f;
+    wave(m, 0, head, Channel::Rot, 14.f, 2);
+    wave(m, 0, gst, Channel::RotX, 3.f, 3);
+    m.poses[1].length = 0.6f;
+    wave(m, 1, b, Channel::Z, 0.2f, 4);
+    keys(m, 2, b, Channel::RotX, {{0.f, 0.f}, {0.5f, 20.f}, {1.f, 0.f}});
+    keys(m, 2, b, Channel::Y, {{0.f, 0.f}, {0.25f, 0.f}, {0.55f, 2.2f}, {1.f, 0.f}});
+    keys(m, 2, gst, Channel::RotX, {{0.f, 0.f}, {0.5f, -35.f}, {1.f, 0.f}});  // gaster forward (acid)
+    flipDead(m, hz);
+    if (queen)
+        grow(m, 1.15f);
+    m.behavior.type  = queen ? Behavior::Guard : Behavior::Pack;
+    m.game.nameEn    = queen ? "Ant Queen" : "Giant Ant";
+    m.game.nameDe    = queen ? "Ameisenkönigin" : "Riesenameise";
+    m.game.level     = queen ? 5 : 3;
+    m.game.hitpoints = queen ? 30 : 6;
+    m.game.attack    = queen ? 75 : 50;
+    m.game.defense   = queen ? 25 : 10;
+    m.game.strength  = queen ? 6 : 3;
+    m.game.armor     = queen ? 3 : 2;
+    m.game.tile      = 67;
+    return m;
+}
+
 struct Example
 {
     const char* en;
@@ -807,6 +908,8 @@ const Example kExamples[] = {
     {"Hunting spider", "Jagdspinne", [] { return makeSpider(0); }},
     {"Pale cave spider", "Bleiche Höhlenspinne", [] { return makeSpider(1); }},
     {"Ant lion", "Ameisenlöwe", [] { return makeAntlion(); }},
+    {"Giant ant", "Riesenameise", [] { return makeAnt(false); }},
+    {"Ant queen", "Ameisenkönigin", [] { return makeAnt(true); }},
     {"Black scorpion", "Schwarzer Skorpion", [] { return makeScorpion(false); }},
     {"Sand scorpion", "Sandskorpion", [] { return makeScorpion(true); }},
     {"Crystal sentinel", "Kristallwächter", [] { return makeCrystal(false); }},

@@ -109,7 +109,7 @@ Nach genug Erfahrung verteilst Du Punkte auf Eigenschaften (scrollbare Liste: Ze
 * **Lebenspunkte** gibt es an Schreinen/Tempeln der Alten Götter zurück, **Mana** am Ley-Nexus (kleines Pentagramm).
 * **Portale** führen auf andere Karten, und **Dungeon-Eingänge** in zufällig erzeugte Ebenen.
 * **Fallen** und verborgene Schätze findest Du mit **Wahrnehmung** bzw. **Fallenkunde**. Verschlossene Türen und Truhen öffnest Du mit Schlüssel oder **Schlösser knacken** (ein Versuch pro Schloss).
-* Monster haben Verhalten (aggressiv, fliehen bei wenig Lebenspunkten, wandern, bewachen, Rudel). Einige sind animierte Vektor-Monster (Spinnen, Ameisenlöwe, Skorpion, Tiger, Zombie), andere sind echte 3D-Monster (Kristallwächter, 3D-Spinne, Steingolem, Schwebendes Auge), dazu kommen eigene aus dem Monster- und dem Mesh-Editor. Mit der Einstellung *3D-Modelle* werden auch der Spieler, alle Spinnen (Schwarze Witwe, Tarantel, Riesenspinne, Spinnenkönigin), der Ameisenlöwe und der Skorpion als 3D-Modelle gezeichnet.
+* Monster haben Verhalten (aggressiv, fliehen bei wenig Lebenspunkten, wandern, bewachen, Rudel). Einige sind animierte Vektor-Monster (Spinnen, Ameisenlöwe, Skorpion, Tiger, Zombie), andere sind echte 3D-Monster (Kristallwächter, 3D-Spinne, Steingolem, Schwebendes Auge), dazu kommen eigene aus dem Monster- und dem Mesh-Editor. Mit der Einstellung *3D-Modelle* werden auch der Spieler, alle Spinnen (Schwarze Witwe, Tarantel, Riesenspinne, Spinnenkönigin), der Ameisenlöwe, der Skorpion und die Riesenameise als 3D-Modelle gezeichnet. Die Ameisenkönigin (Typ 78) ist immer 3D.
 
 ## Einstellungen
 
@@ -121,7 +121,7 @@ Nach genug Erfahrung verteilst Du Punkte auf Eigenschaften (scrollbare Liste: Ze
 | Bildschirm-Tasten | an / aus | `touch_controller` |
 | Zeichenmodus (F2) | DrawNode / Sprite / SpritePolygon | `draw_mode` |
 | Grafikfilter | Normal / xBRZ 2x / 3x / 4x (Standard xBRZ 2x) | `sprite_filter` |
-| 3D-Modelle | an (Standard) / aus: Spieler, Spinnen, Ameisenlöwe und Skorpion als 3D-Modelle oder in der alten 2D-Grafik | `models_3d` |
+| 3D-Modelle | an (Standard) / aus: Spieler, Spinnen, Ameisenlöwe, Skorpion und Riesenameise als 3D-Modelle oder in der alten 2D-Grafik | `models_3d` |
 
 Bedienung: Hoch/Runter wählt die Zeile, Links/Rechts, Return oder Klick/Tippen ändert den Wert, ESC geht zurück. Der Speicherplatz (`save_slot`) wird über „Spielstand“ im Hauptmenü gewählt.
 
@@ -162,7 +162,7 @@ Hauptmenü → **Monster-Editor**. Macht aus einem Bild (`Content/monster_images
 
 Hauptmenü → **Mesh-Editor**. Baut 3D-Monster aus Grundkörpern (**Box, Kugel, Zylinder/Kegel, Pyramide**). Sie werden wie Kristallwächter und 3D-Spinne in Software mit Licht und schräger Kamera gezeichnet.
 
-* Start: **Leer**, ein **Beispiel** oder ein gespeichertes Mesh-Monster laden. Beispiele: Steingolem, Schwebendes Auge und alle eingebauten 3D-Modelle zum Ändern: Spieler, Schwarze Witwe, Tarantel, Riesenspinne, Spinnenkönigin, Jagdspinne, Bleiche Höhlenspinne, Ameisenlöwe, Schwarzer und Sandskorpion, Kristallwächter und Eiskristall (`Source/game/MeshExamples.cpp`).
+* Start: **Leer**, ein **Beispiel** oder ein gespeichertes Mesh-Monster laden. Beispiele: Steingolem, Schwebendes Auge und alle eingebauten 3D-Modelle zum Ändern: Spieler, Schwarze Witwe, Tarantel, Riesenspinne, Spinnenkönigin, Jagdspinne, Bleiche Höhlenspinne, Ameisenlöwe, Riesenameise, Ameisenkönigin, Schwarzer und Sandskorpion, Kristallwächter und Eiskristall (`Source/game/MeshExamples.cpp`).
 * Reiter:
   * **Teile**: Teile-Baum (Körper, Kopf, Arme, Beine ...) mit Eltern-Teil, Rolle und Drehpunkt (x, y, z). „Drehpunkt = Mitte“ setzt ihn auf die Mitte der Körper des Teils.
   * **Körper**: Grundkörper des gewählten Teils mit Form, Teil, Position, Größe, Drehung (x/y/z), Verjüngung (0 = Spitze, 1 = gerade), Detail (Kanten), Farbe (RGB oder Hex), Kopieren, gespiegelt Kopieren (links/rechts) und Löschen. Dazu der Glanz des ganzen Modells.

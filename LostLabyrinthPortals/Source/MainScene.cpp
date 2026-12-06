@@ -16,6 +16,7 @@
 #include "Antlion3DShape.h"
 #include "Scorpion3DShape.h"
 #include "Player3DShape.h"
+#include "Ant3DShape.h"
 #include "CustomMonsterShape.h"
 #include "pb/MonsterModel.h"
 #include "WebShape.h"
@@ -128,6 +129,7 @@ int looks3D(int kind)
     case pb::CREATURE_ANTLION3D: return antlion3dshape::VARIANT_COUNT;
     case pb::CREATURE_SCORPION3D: return scorpion3dshape::VARIANT_COUNT;
     case pb::CREATURE_PLAYER3D: return player3dshape::VARIANT_COUNT;
+    case pb::CREATURE_ANT3D: return ant3dshape::VARIANT_COUNT;
     default: return 0;
     }
 }
@@ -154,6 +156,8 @@ CreatureTiming creatureTiming(int kind, int variant)
     case pb::CREATURE_SCORPION3D:
         return {scorpion3dshape::kPoseFight, scorpion3dshape::kPoseDead, scorpion3dshape::kLoopIdle,
                 scorpion3dshape::kLoopRun};
+    case pb::CREATURE_ANT3D:
+        return {ant3dshape::kPoseFight, ant3dshape::kPoseDead, ant3dshape::kLoopIdle, ant3dshape::kLoopRun};
     case pb::CREATURE_PLAYER3D:
         return {player3dshape::kPoseFight, player3dshape::kPoseDead, player3dshape::kLoopIdle,
                 player3dshape::kLoopRun};
@@ -272,6 +276,9 @@ void drawCreature(DrawNode* d, int kind, int variant, pb::CreaturePose pose, flo
         break;
     case pb::CREATURE_PLAYER3D:
         player3dshape::draw(d, variant, pose, t, alpha);
+        break;
+    case pb::CREATURE_ANT3D:
+        ant3dshape::draw(d, variant, pose, t, alpha);
         break;
     case pb::CREATURE_SPIDER:
     default:

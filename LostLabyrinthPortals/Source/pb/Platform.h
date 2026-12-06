@@ -131,6 +131,7 @@ enum CreatureId
     CREATURE_ANTLION3D,   // 3D mesh ant lion, see Antlion3DShape.h
     CREATURE_SCORPION3D,  // 3D mesh scorpion, see Scorpion3DShape.h
     CREATURE_PLAYER3D,    // 3D player character, see Player3DShape.h
+    CREATURE_ANT3D,       // 3D giant ant / ant queen, see Ant3DShape.h
     CREATURE_COUNT
 };
 

@@ -167,6 +167,8 @@ int creature_kind_2d(int monster_type)
         return pb::CREATURE_CRYSTAL;
     if (cls.find("spider3d") != std::string::npos)  // before the other spider checks
         return pb::CREATURE_SPIDER3D;
+    if (cls.find("ant3d") != std::string::npos)  // ant queen (type 78)
+        return pb::CREATURE_ANT3D;
     if (mt.tile == 23 || name.find("scorpion") != std::string::npos)  // Black Scorpion
         return pb::CREATURE_SCORPION;
     // class "drawnode" marks a monster type explicitly as DrawNode monster (e.g. type 71, the animated giant
@@ -188,6 +190,8 @@ int creature_variant_2d(int monster_type, int kind)
         return pb::lcase(monster_type_db[monster_type].class_).find("pale") != std::string::npos ? 1 : 0;
     if (kind == pb::CREATURE_CRYSTAL)  // "ice" in the class: crystalshape::VARIANT_ICE
         return pb::lcase(monster_type_db[monster_type].class_).find("ice") != std::string::npos ? 1 : 0;
+    if (kind == pb::CREATURE_ANT3D)  // "queen" in the class: ant3dshape::VARIANT_QUEEN
+        return pb::lcase(monster_type_db[monster_type].class_).find("queen") != std::string::npos ? 1 : 0;
     if (kind == pb::CREATURE_SPIDER3D)  // "pale" in the class: spider3dshape::VARIANT_PALE
         return pb::lcase(monster_type_db[monster_type].class_).find("pale") != std::string::npos ? 1 : 0;
     if (kind == pb::CREATURE_TIGER)  // "white" in the class: tigershape::VARIANT_WHITE
@@ -213,11 +217,20 @@ int creature_variant_2d(int monster_type, int kind)
 }  // namespace
 
 // with preferences.models_3d the DrawNode spiders, ant lions and scorpions are shown as 3D models
+// the sprite monster "Giant Ant" (type 68) gets the 3D ant with preferences.models_3d
+static bool is_giant_ant(int monster_type)
+{
+    return monster_type > 0 && monster_type < MAX_NUMBER_OF_MONSTER_TYPES &&
+           pb::lcase(monster_type_db[monster_type].name) == "giant ant";
+}
+
 int creature_kind(int monster_type)
 {
     const int kind = creature_kind_2d(monster_type);
     if (!preferences.models_3d)
         return kind;
+    if (kind < 0 && is_giant_ant(monster_type))
+        return pb::CREATURE_ANT3D;
     switch (kind)
     {
     case pb::CREATURE_SPIDER: return pb::CREATURE_SPIDER3D;
@@ -231,7 +244,7 @@ int creature_variant(int monster_type)
 {
     const int kind2d = creature_kind_2d(monster_type);
     if (kind2d < 0)
-        return -1;
+        return preferences.models_3d && is_giant_ant(monster_type) ? 0 : -1;  // ant3dshape::VARIANT_WORKER
     const int v = creature_variant_2d(monster_type, kind2d);
     if (!preferences.models_3d || kind2d != pb::CREATURE_SPIDER)
         return v;  // ant lion / scorpion: first look in 2D and 3D
