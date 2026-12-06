@@ -580,9 +580,31 @@ TEST(monster_mesh_model)  // mesh editor: solids, 3D channels, xml, the example 
         check(id > 0, name);
         if (id <= 0)
             continue;
+        check(id == (std::string_view(name) == "beispiel_golem" ? 210 : 211), name);  // fixed ids, map_valley2.xml
         const auto model = pb::mon::Library::get().model(ll::monster_type_db[id].custom_slot);
         CHECK(model && model->view == pb::mon::View::Mesh && !model->solids.empty());
     }
+}
+
+TEST(game_models_3d_switch)  // settings "3D models": spiders, ant lion, scorpion get their 3D shapes
+{
+    int widow = 0, antlion = 0;
+    for (int i = 1; i < ll::MAX_NUMBER_OF_MONSTER_TYPES; ++i)
+    {
+        if (!widow && ll::monster_type_db[i].tile == 32)
+            widow = i;
+        if (!antlion && pb::lcase(ll::monster_type_db[i].class_).find("antlion") != std::string::npos)
+            antlion = i;
+    }
+    CHECK(widow > 0 && antlion > 0);
+    const int saved = ll::preferences.models_3d;
+    ll::preferences.models_3d = 0;
+    CHECK(ll::creature_kind(widow) == pb::CREATURE_SPIDER && ll::creature_variant(widow) == 3);
+    CHECK(ll::creature_kind(antlion) == pb::CREATURE_ANTLION);
+    ll::preferences.models_3d = 1;
+    CHECK(ll::creature_kind(widow) == pb::CREATURE_SPIDER3D && ll::creature_variant(widow) == 4);
+    CHECK(ll::creature_kind(antlion) == pb::CREATURE_ANTLION3D);
+    ll::preferences.models_3d = saved;
 }
 
 TEST(game_string_lists)

@@ -6,6 +6,22 @@ Alle Änderungen auf dem Branch `claude/LostLabyrinthPortals` (aismann/animatoon
 
 ## 06.12.2026
 
+### 3D-Modelle für Spieler und Monster
+- **Neue Einstellung „3D-Modelle“** (an/aus, Standard an, `models_3d` in `preferences.xml`). Die alte 2D-Grafik bleibt drin und kommt mit „aus“ zurück. Gilt für (3DHASH):
+  - **Spieler** (`Player3DShape`): Abenteurer mit Stiefeln, Tunika, Gürtel, rotem Umhang, Zopf, Schwert und Rundschild. Er steht und atmet, schaut sich um, läuft bei jedem Schritt, holt beim Angriff mit dem Schwert aus und fällt beim Tod nach hinten.
+  - **Spinnen** (`Spider3DShape`, neue Looks):
+    - Schwarze Witwe: glänzend schwarz mit rotem Stundenglas und langen dünnen Beinen.
+    - Tarantel: dick und behaart, mit orangen Kniebändern.
+    - Riesenspinne: groß, graubraun und behaart.
+    - Spinnenkönigin: violett mit goldener Krone.
+    - Das gilt für die DrawNode-Spinnen (Tiles 10, 31, 32 und Typ 71). Typ 4 bleibt das Sprite.
+  - **Ameisenlöwe** (`Antlion3DShape`): breiter, borstiger Hinterleib mit Flecken, Sichelkiefer und sechs Beine.
+  - **Skorpion** (`Scorpion3DShape`): Segmentkörper, Schwanz mit Stachel über dem Rücken, Scheren, acht Beine. Es gibt die Looks schwarz und Sand.
+  - Alle haben die Posen Ruhe, Laufen, Kampf und Tod in vier Richtungen.
+- `Soft3D::Scene3D` hat jetzt `zoom`. MainScene erkennt die 3D-Arten über `looks3D()`.
+- **Steingolem (Typ 210) und Schwebendes Auge (Typ 211)** aus dem Mesh-Editor stehen jetzt im Hidden Valley (16,7 und 11,16). Alte Spielstände behalten ihre Monster.
+- Test `game_models_3d_switch`. Neue .cpp-Dateien, deshalb CMake neu konfigurieren.
+
 ### Mesh-Editor
 - **Neuer Editor im Hauptmenü** (ac7b722): Hier baust Du 3D-Monster aus Box, Kugel, Zylinder/Kegel und Pyramide, hängst sie an bewegliche Teile, animierst sie und gibst ihnen Werte und Verhalten. Bedienung steht in der README.
   - Das Format ist dasselbe wie beim Monster-Editor: `view="mesh"`, `<solid prim part pos size rot taper detail color/>`, `pivot_z` an den Teilen und `shine` am Modell.

@@ -218,6 +218,7 @@ struct Scene3D
     Vec2 center;  // floor point (x 0, y 0, z 0) on the node
     M3 yaw;              // facing: the whole model is turned, the light stays fixed
     float shine = 0.8f;  // strength of the highlight (crystal 0.8, chitin less)
+    float zoom  = 1.f;   // size on the node (the model units stay the same)
 
     Vec2 project(V3 w) const { return projectTurned(yaw * w); }
     static float depthOf(V3 w) { return w.z * std::cos(kPitch) - w.y * std::sin(kPitch); }
@@ -225,7 +226,7 @@ struct Scene3D
     {
         const float sy = w.y * std::cos(kPitch) + w.z * std::sin(kPitch);
         const float s  = kCamera / (kCamera - std::min(depthOf(w), kCamera - 5.f));
-        return center + Vec2(w.x * s, sy * s);
+        return center + Vec2(w.x * s * zoom, sy * s * zoom);
     }
 
     // adds the mesh rotated by rot, moved to pos; face colour = base * light

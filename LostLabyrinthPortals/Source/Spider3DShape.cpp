@@ -7,6 +7,7 @@
 #include "Soft3D.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 using namespace ax;
@@ -18,22 +19,99 @@ using namespace soft3d;
 struct Look
 {
     Color body, abdomen, mark, leg, legTip, fang, eye;
+    V3 abd{4.2f, 5.2f, 3.3f};  // abdomen radii
+    float legW   = 1.f;        // leg thickness
+    float reach  = 1.f;        // leg length
+    float shine  = 0.3f;
+    int markKind = 0;  // 0 pale chevron, 1 red hourglass, 2 none, 3 golden crown on the head
+    int hair     = 0;  // short hairs on the legs (count per segment)
+    Color band   = Color(0, 0, 0, 0);  // ring at the knee (alpha 0 = none)
 };
-const Look kLooks[spider3dshape::VARIANT_COUNT] = {
-    // hunter: brown, pale chevron on the abdomen, banded legs, red eyes
-    {Color(0.38f, 0.25f, 0.15f, 1), Color(0.30f, 0.19f, 0.11f, 1), Color(0.80f, 0.66f, 0.45f, 1),
-     Color(0.33f, 0.21f, 0.13f, 1), Color(0.55f, 0.40f, 0.26f, 1), Color(0.10f, 0.05f, 0.04f, 1),
-     Color(1.00f, 0.15f, 0.10f, 1)},
-    // pale cave spider: bone white body, grey legs, dark eyes
-    {Color(0.80f, 0.77f, 0.70f, 1), Color(0.86f, 0.83f, 0.76f, 1), Color(0.62f, 0.58f, 0.52f, 1),
-     Color(0.58f, 0.56f, 0.52f, 1), Color(0.75f, 0.72f, 0.66f, 1), Color(0.25f, 0.18f, 0.16f, 1),
-     Color(0.15f, 0.05f, 0.05f, 1)},
-};
-
-const Mesh3D& abdomenMesh()
+Look makeLooks(int i)
 {
-    static const Mesh3D m = ellipsoid(4.2f, 5.2f, 3.3f, 10, 6);
-    return m;
+    Look l;
+    switch (i)
+    {
+    case spider3dshape::VARIANT_HUNTER:  // brown, pale chevron on the abdomen, banded legs, red eyes
+    default:
+        l = {Color(0.38f, 0.25f, 0.15f, 1), Color(0.30f, 0.19f, 0.11f, 1), Color(0.80f, 0.66f, 0.45f, 1),
+             Color(0.33f, 0.21f, 0.13f, 1), Color(0.55f, 0.40f, 0.26f, 1), Color(0.10f, 0.05f, 0.04f, 1),
+             Color(1.00f, 0.15f, 0.10f, 1)};
+        break;
+    case spider3dshape::VARIANT_PALE:  // bone white body, grey legs, dark eyes
+        l = {Color(0.80f, 0.77f, 0.70f, 1), Color(0.86f, 0.83f, 0.76f, 1), Color(0.62f, 0.58f, 0.52f, 1),
+             Color(0.58f, 0.56f, 0.52f, 1), Color(0.75f, 0.72f, 0.66f, 1), Color(0.25f, 0.18f, 0.16f, 1),
+             Color(0.15f, 0.05f, 0.05f, 1)};
+        break;
+    case spider3dshape::VARIANT_GIANT:
+        l = {Color(0.27f, 0.25f, 0.22f, 1), Color(0.22f, 0.20f, 0.18f, 1), Color(0.50f, 0.46f, 0.40f, 1),
+             Color(0.24f, 0.22f, 0.20f, 1), Color(0.30f, 0.28f, 0.25f, 1), Color(0.08f, 0.06f, 0.05f, 1),
+             Color(0.95f, 0.75f, 0.20f, 1)};
+        l.abd   = {5.0f, 6.0f, 3.8f};
+        l.legW  = 1.2f;
+        l.reach = 1.12f;
+        l.hair  = 3;
+        l.band  = Color(0.62f, 0.58f, 0.50f, 1);
+        break;
+    case spider3dshape::VARIANT_TARANTULA:
+        l = {Color(0.24f, 0.16f, 0.10f, 1), Color(0.20f, 0.13f, 0.08f, 1), Color(0.20f, 0.13f, 0.08f, 1),
+             Color(0.22f, 0.15f, 0.09f, 1), Color(0.18f, 0.12f, 0.08f, 1), Color(0.05f, 0.03f, 0.02f, 1),
+             Color(0.10f, 0.08f, 0.06f, 1)};
+        l.abd   = {4.0f, 4.6f, 3.4f};
+        l.legW  = 1.45f;
+        l.reach = 0.95f;
+        l.shine = 0.12f;
+        l.markKind = 2;
+        l.hair  = 4;
+        l.band  = Color(0.92f, 0.50f, 0.15f, 1);
+        break;
+    case spider3dshape::VARIANT_WIDOW:
+        l = {Color(0.07f, 0.07f, 0.08f, 1), Color(0.06f, 0.06f, 0.07f, 1), Color(0.90f, 0.08f, 0.06f, 1),
+             Color(0.08f, 0.08f, 0.09f, 1), Color(0.10f, 0.10f, 0.11f, 1), Color(0.02f, 0.02f, 0.02f, 1),
+             Color(0.70f, 0.10f, 0.10f, 1)};
+        l.abd   = {4.4f, 4.8f, 4.0f};
+        l.legW  = 0.7f;
+        l.reach = 1.18f;
+        l.shine = 0.85f;
+        l.markKind = 1;
+        break;
+    case spider3dshape::VARIANT_QUEEN:
+        l = {Color(0.32f, 0.16f, 0.38f, 1), Color(0.28f, 0.12f, 0.34f, 1), Color(0.85f, 0.70f, 0.25f, 1),
+             Color(0.26f, 0.13f, 0.30f, 1), Color(0.45f, 0.25f, 0.50f, 1), Color(0.10f, 0.04f, 0.08f, 1),
+             Color(0.30f, 1.00f, 0.40f, 1)};
+        l.abd   = {5.4f, 6.8f, 4.0f};
+        l.legW  = 1.1f;
+        l.reach = 1.08f;
+        l.shine = 0.5f;
+        l.markKind = 3;
+        l.band  = Color(0.85f, 0.70f, 0.25f, 1);
+        break;
+    }
+    return l;
+}
+const Look& look(int i)
+{
+    static const auto all = [] {
+        std::array<Look, spider3dshape::VARIANT_COUNT> a;
+        for (int k = 0; k < spider3dshape::VARIANT_COUNT; ++k)
+            a[(size_t)k] = makeLooks(k);
+        return a;
+    }();
+    return all[(size_t)std::clamp(i, 0, spider3dshape::VARIANT_COUNT - 1)];
+}
+
+const Mesh3D& abdomenMesh(int v)
+{
+    static const auto all = [] {
+        std::array<Mesh3D, spider3dshape::VARIANT_COUNT> a;
+        for (int k = 0; k < spider3dshape::VARIANT_COUNT; ++k)
+        {
+            const V3 r = look(k).abd;
+            a[(size_t)k] = ellipsoid(r.x, r.y, r.z, 10, 6);
+        }
+        return a;
+    }();
+    return all[(size_t)v];
 }
 const Mesh3D& thoraxMesh()
 {
@@ -43,6 +121,16 @@ const Mesh3D& thoraxMesh()
 const Mesh3D& markMesh()
 {
     static const Mesh3D m = ellipsoid(1.3f, 3.0f, 0.7f, 6, 3);
+    return m;
+}
+const Mesh3D& hourglassMesh()  // one half of the hourglass: a flat triangle
+{
+    static const Mesh3D m = bipyramid(3, 1.15f, 0.3f, -0.15f);
+    return m;
+}
+const Mesh3D& spikeMesh()
+{
+    static const Mesh3D m = bipyramid(4, 0.45f, 1.6f, -0.2f);
     return m;
 }
 const Mesh3D& jointMesh()
@@ -64,12 +152,13 @@ void draw(DrawNode* d, int variant, pb::CreaturePose pose, float t, float alpha)
         return;
     const int v      = std::clamp(variant, 0, 4 * VARIANT_COUNT - 1);
     const int facing = v / VARIANT_COUNT;
-    const Look& look = kLooks[v % VARIANT_COUNT];
+    const int lookId = v % VARIANT_COUNT;
+    const Look& lk   = look(lookId);
 
     Scene3D sc;
     sc.center = Vec2(kSize * 0.5f, kSize * 0.5f - 3.f);
     sc.yaw    = rotZ(-kPi * 0.5f * facing);
-    sc.shine  = 0.3f;  // chitin: a soft sheen, not glass
+    sc.shine  = lk.shine;  // chitin: a soft sheen (widow: glossy)
 
     // ---- pose parameters
     float hz = 3.6f, bodyY = 0.f, pitch = 0.f, roll = 0.f, sway = 0.f, breathe = 1.f, vis = 1.f;
@@ -135,7 +224,8 @@ void draw(DrawNode* d, int variant, pb::CreaturePose pose, float t, float alpha)
             const V3 hip     = body(hipL);
             const float ang  = kLegAngle[k];
             const V3 dir{side * std::cos(ang), std::sin(ang), 0};
-            V3 foot{side * 1.7f + dir.x * kLegReach[k], 1.8f - 1.25f * k + dir.y * kLegReach[k], 0};
+            const float reach = kLegReach[k] * lk.reach;
+            V3 foot{side * 1.7f + dir.x * reach, 1.8f - 1.25f * k + dir.y * reach, 0};
             foot.y += bodyY * 0.6f;
             float footLift = 0.f;
             if (stride > 0.f)
@@ -167,25 +257,54 @@ void draw(DrawNode* d, int variant, pb::CreaturePose pose, float t, float alpha)
             knee.z  = std::max(hip.z, foot.z) + 4.2f * (1.f - curl * 0.6f);
             if (curl > 0.f)
                 knee = knee * (1.f - curl) + body(hipL + V3{side * 3.5f, (1.5f - k) * 0.8f, -1.5f}) * curl;
-            sc.add(tube(hip, knee, 0.75f, 0.6f), M3{}, {}, col(look.leg), 0.f);
-            sc.add(tube(knee, foot, 0.6f, 0.22f), M3{}, {}, col(look.legTip), 0.f);
-            sc.add(jointMesh(), M3{}, knee, col(look.leg), 0.f, 0.75f);
+            const float w = lk.legW;
+            sc.add(tube(hip, knee, 0.75f * w, 0.6f * w), M3{}, {}, col(lk.leg), 0.f);
+            sc.add(tube(knee, foot, 0.6f * w, 0.22f * w), M3{}, {}, col(lk.legTip), 0.f);
+            sc.add(jointMesh(), M3{}, knee, col(lk.band.a > 0.f ? lk.band : lk.leg), 0.f, 0.75f * w);
+            for (int h = 1; h <= lk.hair; ++h)  // short bristles sticking out of both segments
+            {
+                const float u = (float)h / (float)(lk.hair + 1);
+                const V3 a    = hip * (1.f - u) + knee * u;
+                const V3 b    = knee * (1.f - u) + foot * u;
+                const V3 out{dir.x * 0.9f, dir.y * 0.9f, 0.6f};
+                sc.add(tube(a, a + out * w, 0.14f * w, 0.02f), M3{}, {}, col(lk.leg), 0.f);
+                sc.add(tube(b, b + out * (0.8f * w), 0.12f * w, 0.02f), M3{}, {}, col(lk.legTip), 0.f);
+            }
         }
 
     // ---- body
-    sc.add(abdomenMesh(), bodyRot, body({0, -4.3f, 0.7f}), col(look.abdomen), 0.f, breathe);
-    sc.add(markMesh(), bodyRot, body({0, -4.4f, 0.7f + 3.3f * breathe - 0.35f}), col(look.mark), 0.f);
-    sc.add(thoraxMesh(), bodyRot, body({0, 1.9f, 0.2f}), col(look.body), 0.f);
+    const float abdY = -4.3f - (lk.abd.y - 5.2f);  // bigger abdomens reach further back
+    sc.add(abdomenMesh(lookId), bodyRot, body({0, abdY, 0.7f}), col(lk.abdomen), 0.f, breathe);
+    const float top = 0.7f + lk.abd.z * breathe;
+    if (lk.markKind == 0)
+        sc.add(markMesh(), bodyRot, body({0, abdY - 0.1f, top - 0.35f}), col(lk.mark), 0.f);
+    else if (lk.markKind == 1)  // hourglass: two flat pyramids tip to tip, lying on the abdomen
+    {
+        sc.add(hourglassMesh(), mul(bodyRot, rotZ(-kPi * 0.5f)), body({0, abdY + 0.95f, top - 0.12f}), col(lk.mark),
+               0.25f);
+        sc.add(hourglassMesh(), mul(bodyRot, rotZ(kPi * 0.5f)), body({0, abdY - 0.95f, top - 0.12f}), col(lk.mark),
+               0.25f);
+    }
+    else if (lk.markKind == 3)  // golden band over the abdomen
+        sc.add(markMesh(), bodyRot, body({0, abdY - 0.5f, top - 0.3f}), col(lk.mark), 0.1f, 1.3f);
+    sc.add(thoraxMesh(), bodyRot, body({0, 1.9f, 0.2f}), col(lk.body), 0.f);
+    if (lk.markKind == 3)  // crown: five golden spikes around the head
+        for (int i = 0; i < 5; ++i)
+        {
+            const float a = kPi * (0.15f + 0.175f * (float)i);
+            sc.add(spikeMesh(), bodyRot, body({2.0f * std::cos(a), 2.4f + 1.2f * std::sin(a), 1.9f}), col(lk.mark),
+                   0.15f);
+        }
 
     // pedipalps and fangs in front of the head
     for (int side = -1; side <= 1; side += 2)
     {
         const V3 pb0 = body({side * 1.1f, 4.4f, 0.1f});
         const V3 pb1 = body({side * (1.6f + 0.4f * palp), 6.3f + 0.4f * palp, -1.0f + 0.6f * palp});
-        sc.add(tube(pb0, pb1, 0.45f, 0.3f), M3{}, {}, col(look.leg), 0.f);
+        sc.add(tube(pb0, pb1, 0.45f, 0.3f), M3{}, {}, col(lk.leg), 0.f);
         const V3 f0 = body({side * 0.7f, 4.8f, -0.3f});
         const V3 f1 = body({side * (0.5f + 0.6f * fang), 5.6f + 1.2f * fang, -1.6f + 0.8f * fang});
-        sc.add(tube(f0, f1, 0.45f, 0.12f), M3{}, {}, col(look.fang), 0.f);
+        sc.add(tube(f0, f1, 0.45f, 0.12f), M3{}, {}, col(lk.fang), 0.f);
     }
     sc.flush(d);
 
@@ -198,7 +317,7 @@ void draw(DrawNode* d, int variant, pb::CreaturePose pose, float t, float alpha)
         for (int i = 0; i < 4; ++i)
         {
             const Vec2 e = sc.project(body(eyes[i]));
-            d->drawDot(e, i < 2 ? 0.55f : 0.4f, col(look.eye));
+            d->drawDot(e, i < 2 ? 0.55f : 0.4f, col(lk.eye));
             d->drawDot(e + Vec2(0.15f, 0.15f), 0.15f, col(Color(1, 1, 1, 0.8f)));
         }
     }

@@ -109,7 +109,7 @@ Nach genug Erfahrung verteilst Du Punkte auf Eigenschaften (scrollbare Liste: Ze
 * **Lebenspunkte** gibt es an Schreinen/Tempeln der Alten Götter zurück, **Mana** am Ley-Nexus (kleines Pentagramm).
 * **Portale** führen auf andere Karten, und **Dungeon-Eingänge** in zufällig erzeugte Ebenen.
 * **Fallen** und verborgene Schätze findest Du mit **Wahrnehmung** bzw. **Fallenkunde**. Verschlossene Türen und Truhen öffnest Du mit Schlüssel oder **Schlösser knacken** (ein Versuch pro Schloss).
-* Monster haben Verhalten (aggressiv, fliehen bei wenig Lebenspunkten, wandern, bewachen, Rudel). Einige sind animierte Vektor-Monster (Spinnen, Ameisenlöwe, Skorpion, Tiger, Zombie), andere sind echte 3D-Monster (Kristallwächter, 3D-Spinne), dazu kommen eigene aus dem Monster- und dem Mesh-Editor.
+* Monster haben Verhalten (aggressiv, fliehen bei wenig Lebenspunkten, wandern, bewachen, Rudel). Einige sind animierte Vektor-Monster (Spinnen, Ameisenlöwe, Skorpion, Tiger, Zombie), andere sind echte 3D-Monster (Kristallwächter, 3D-Spinne, Steingolem, Schwebendes Auge), dazu kommen eigene aus dem Monster- und dem Mesh-Editor. Mit der Einstellung *3D-Modelle* werden auch der Spieler, alle Spinnen (Schwarze Witwe, Tarantel, Riesenspinne, Spinnenkönigin), der Ameisenlöwe und der Skorpion als 3D-Modelle gezeichnet.
 
 ## Einstellungen
 
@@ -121,6 +121,7 @@ Nach genug Erfahrung verteilst Du Punkte auf Eigenschaften (scrollbare Liste: Ze
 | Bildschirm-Tasten | an / aus | `touch_controller` |
 | Zeichenmodus (F2) | DrawNode / Sprite / SpritePolygon | `draw_mode` |
 | Grafikfilter | Normal / xBRZ 2x / 3x / 4x (Standard xBRZ 2x) | `sprite_filter` |
+| 3D-Modelle | an (Standard) / aus: Spieler, Spinnen, Ameisenlöwe und Skorpion als 3D-Modelle oder in der alten 2D-Grafik | `models_3d` |
 
 Bedienung: Hoch/Runter wählt die Zeile, Links/Rechts, Return oder Klick/Tippen ändert den Wert, ESC geht zurück. Der Speicherplatz (`save_slot`) wird über „Spielstand“ im Hauptmenü gewählt.
 
@@ -173,7 +174,7 @@ Hauptmenü → **Mesh-Editor**. Baut 3D-Monster aus Grundkörpern (**Box, Kugel,
   * **Pfeile** verschieben ihn passend zur Blickrichtung, **Bild hoch/runter** ändern die Höhe, **Entf** löscht ihn.
   * **R** dreht die Vorschau, **Leertaste** spielt ab, **1–4** wählen die Pose, **Z** macht rückgängig, **ESC** beendet.
 * Gespeichert wird im selben Format wie beim Monster-Editor (`monsters/<name>.xml` mit `view="mesh"` und `<solid .../>`), mit Typ-IDs ab 200. Das Monster gibt es sofort im Spiel und im Map-Editor.
-* Beispiele im Spiel: `beispiel_golem` und `beispiel_auge`.
+* Beispiele im Spiel: `beispiel_golem` (Typ 210) und `beispiel_auge` (Typ 211), beide im Hidden Valley. Eine feste Typ-ID steht in `<game id="...">`, bei 0 wird die erste freie ab 200 vergeben.
 
 ## Build-Schalter
 

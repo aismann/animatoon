@@ -17,6 +17,10 @@ enum Variant
 {
     VARIANT_HUNTER = 0,  // brown hunting spider with a pale mark on the abdomen, red eyes
     VARIANT_PALE,        // pale cave spider, bone white with grey legs ("pale" in the monster class)
+    VARIANT_GIANT,       // giant spider: big, dark grey-brown, hairy legs with pale bands
+    VARIANT_TARANTULA,   // tarantula: thick, hairy, dark brown legs with orange knee bands, matt
+    VARIANT_WIDOW,       // black widow: glossy black, round abdomen with a red hourglass, long thin legs
+    VARIANT_QUEEN,       // spider queen: violet, huge abdomen, golden crown of spikes on the head
     VARIANT_COUNT
 };
 

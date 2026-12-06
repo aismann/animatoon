@@ -89,6 +89,7 @@ void draw_frame_main_screen();
 void draw_map_screen(map_struct& map, int x_offset = 0, int y_offset = 0, int fade = 0);
 void draw_character(int y_offset = 0);
 void current_character_change_frame();
+void character_attack_animation();  // 3D player: show the sword strike (preferences.models_3d)
 void draw_right_panel();
 void draw_main_screen_complete(map_struct& map, int x_offset = 0, int y_offset = 0, int fade = 0,
                                int char_y_offset = 0);

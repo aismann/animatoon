@@ -13,6 +13,9 @@
 #include "ZombieShape.h"
 #include "CrystalShape.h"
 #include "Spider3DShape.h"
+#include "Antlion3DShape.h"
+#include "Scorpion3DShape.h"
+#include "Player3DShape.h"
 #include "CustomMonsterShape.h"
 #include "pb/MonsterModel.h"
 #include "WebShape.h"
@@ -114,6 +117,21 @@ constexpr size_t kWebBytes = 20u * 1024u * 1024u;
 constexpr float kPolygonFrameRate = 0.35f;
 constexpr int kPolygonWebFrames   = 16;
 
+// number of looks of a 3D creature kind (the facing is added to the variant as look + looks * facing,
+// the node is not rotated); 0 = drawn looking up and rotated by MainScene
+int looks3D(int kind)
+{
+    switch (kind)
+    {
+    case pb::CREATURE_CRYSTAL: return crystalshape::VARIANT_COUNT;
+    case pb::CREATURE_SPIDER3D: return spider3dshape::VARIANT_COUNT;
+    case pb::CREATURE_ANTLION3D: return antlion3dshape::VARIANT_COUNT;
+    case pb::CREATURE_SCORPION3D: return scorpion3dshape::VARIANT_COUNT;
+    case pb::CREATURE_PLAYER3D: return player3dshape::VARIANT_COUNT;
+    default: return 0;
+    }
+}
+
 struct CreatureTiming
 {
     float fight, dead, idle, run;
@@ -130,6 +148,15 @@ CreatureTiming creatureTiming(int kind, int variant)
         return {antlionshape::kPoseFight, antlionshape::kPoseDead, antlionshape::kLoopIdle, antlionshape::kLoopRun};
     case pb::CREATURE_SPIDER3D:
         return {spider3dshape::kPoseFight, spider3dshape::kPoseDead, spider3dshape::kLoopIdle, spider3dshape::kLoopRun};
+    case pb::CREATURE_ANTLION3D:
+        return {antlion3dshape::kPoseFight, antlion3dshape::kPoseDead, antlion3dshape::kLoopIdle,
+                antlion3dshape::kLoopRun};
+    case pb::CREATURE_SCORPION3D:
+        return {scorpion3dshape::kPoseFight, scorpion3dshape::kPoseDead, scorpion3dshape::kLoopIdle,
+                scorpion3dshape::kLoopRun};
+    case pb::CREATURE_PLAYER3D:
+        return {player3dshape::kPoseFight, player3dshape::kPoseDead, player3dshape::kLoopIdle,
+                player3dshape::kLoopRun};
     case pb::CREATURE_CRYSTAL:
         return {crystalshape::kPoseFight, crystalshape::kPoseDead, crystalshape::kLoopIdle, crystalshape::kLoopRun};
     case pb::CREATURE_ZOMBIE:
@@ -236,6 +263,15 @@ void drawCreature(DrawNode* d, int kind, int variant, pb::CreaturePose pose, flo
         break;
     case pb::CREATURE_SPIDER3D:
         spider3dshape::draw(d, variant, pose, t, alpha);
+        break;
+    case pb::CREATURE_ANTLION3D:
+        antlion3dshape::draw(d, variant, pose, t, alpha);
+        break;
+    case pb::CREATURE_SCORPION3D:
+        scorpion3dshape::draw(d, variant, pose, t, alpha);
+        break;
+    case pb::CREATURE_PLAYER3D:
+        player3dshape::draw(d, variant, pose, t, alpha);
         break;
     case pb::CREATURE_SPIDER:
     default:
@@ -994,16 +1030,11 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
                     slot.variant = c.variant + 256 * (c.facing & 3);
                 }
             }
-            if (c.sheet == pb::CREATURE_CRYSTAL)
+            if (const int looks = looks3D(c.sheet); looks > 0)
             {
                 // 3D mesh: the shape turns the model itself, so the light stays where it is (upper left)
                 rotation     = 0.f;
-                slot.variant = c.variant + crystalshape::VARIANT_COUNT * (c.facing & 3);
-            }
-            if (c.sheet == pb::CREATURE_SPIDER3D)
-            {
-                rotation     = 0.f;  // 3D mesh, turned by the shape (see above)
-                slot.variant = c.variant + spider3dshape::VARIANT_COUNT * (c.facing & 3);
+                slot.variant = c.variant + looks * (c.facing & 3);
             }
             const Vec2 pos(c.x + c.w * 0.5f, kH - c.y - c.h * 0.5f);
             auto* n = slot.node;

@@ -214,6 +214,8 @@ void load_preferences()
             preferences.draw_mode = pb::drawModeFromName(a.second);
         else if (a.first == "sprite_filter")
             preferences.sprite_filter = pb::spriteFilterFromName(a.second);
+        else if (a.first == "models_3d")
+            preferences.models_3d = a.second != "no";
         else if (a.first == "save_slot")
             preferences.save_slot = std::clamp((int)val(a.second), 1, MAX_SAVE_SLOTS);
     }
@@ -240,6 +242,7 @@ void save_preferences()
     d.root->set("stack_items", preferences.stack_items ? "yes" : "no");
     d.root->set("draw_mode", std::string(pb::drawModeName(preferences.draw_mode)));
     d.root->set("sprite_filter", std::string(pb::spriteFilterName(preferences.sprite_filter)));
+    d.root->set("models_3d", preferences.models_3d ? "yes" : "no");
     d.root->set("save_slot", str(preferences.save_slot));
     d.save(P().writeRoot() + "/config/preferences.xml");
 }

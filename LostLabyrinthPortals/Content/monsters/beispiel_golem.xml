@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <monster_model version="1" name="beispiel_golem" view="mesh" shine="0.35" outline="0.7" outline_color="ff1a1410" seam="0.35">
   <trace colors="6" detail="96" simplify="0.8" min_area="6" smooth="1" alpha_cut="128" key_background="yes" bg_tolerance="40" flip_x="no" rotate="0" fill="0.9" auto_rig="yes"/>
-  <game id="0" name_en="Mesh Golem" name_de="Steingolem" level="4" hitpoints="30" attack="60" defense="10" strength="6" armor="4" speed="1" regeneration="0" flying="no" random="no" tile="47"/>
+  <game id="210" name_en="Mesh Golem" name_de="Steingolem" level="4" hitpoints="30" attack="60" defense="10" strength="6" armor="4" speed="1" regeneration="0" flying="no" random="no" tile="47"/>
   <behavior type="chase" aggro="0" flee_hp="30" wander="30" radius="3" pack_min="2"/>
   <part name="root" role="root" parent="-1" pivot="0,0"/>
   <part name="body" role="body" parent="0" pivot="0,0" pivot_z="11.2"/>

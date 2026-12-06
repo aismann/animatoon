@@ -316,4 +316,8 @@
     <text language="English">Mesh Editor</text>
 	<text language="Deutsch">Mesh-Editor</text>
   </message>
+  <message id="80">
+    <text language="English">3D models</text>
+	<text language="Deutsch">3D-Modelle</text>
+  </message>
 </Lost_Labyrinth_Messages>

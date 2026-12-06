@@ -146,7 +146,10 @@ void clear_selected_monster()
         m.selected = 0;
 }
 
-int creature_kind(int monster_type)
+namespace
+{
+// kind of the monster with the old 2D graphics (or the 3D monsters that have no 2D look)
+int creature_kind_2d(int monster_type)
 {
     if (monster_type <= 0 || monster_type >= MAX_NUMBER_OF_MONSTER_TYPES)
         return -1;
@@ -174,9 +177,9 @@ int creature_kind(int monster_type)
     return -1;
 }
 
-int creature_variant(int monster_type)
+// look of the spider / ant lion / scorpion in 2D (spidershape::Variant ...)
+int creature_variant_2d(int monster_type, int kind)
 {
-    const int kind = creature_kind(monster_type);
     if (kind < 0)
         return -1;
     if (kind == pb::CREATURE_CUSTOM)  // slot of the model in pb::mon::Library
@@ -206,6 +209,41 @@ int creature_variant(int monster_type)
         break;
     }
     return 0;  // other spiders: giant spider look
+}
+}  // namespace
+
+// with preferences.models_3d the DrawNode spiders, ant lions and scorpions are shown as 3D models
+int creature_kind(int monster_type)
+{
+    const int kind = creature_kind_2d(monster_type);
+    if (!preferences.models_3d)
+        return kind;
+    switch (kind)
+    {
+    case pb::CREATURE_SPIDER: return pb::CREATURE_SPIDER3D;
+    case pb::CREATURE_ANTLION: return pb::CREATURE_ANTLION3D;
+    case pb::CREATURE_SCORPION: return pb::CREATURE_SCORPION3D;
+    default: return kind;
+    }
+}
+
+int creature_variant(int monster_type)
+{
+    const int kind2d = creature_kind_2d(monster_type);
+    if (kind2d < 0)
+        return -1;
+    const int v = creature_variant_2d(monster_type, kind2d);
+    if (!preferences.models_3d || kind2d != pb::CREATURE_SPIDER)
+        return v;  // ant lion / scorpion: first look in 2D and 3D
+    // spidershape::Variant -> spider3dshape::Variant (GIANT 2, TARANTULA 3, WIDOW 4, QUEEN 5; the game code
+    // does not include the Axmol shape headers)
+    switch (v)
+    {
+    case 1: return 5;  // queen
+    case 2: return 3;  // tarantula
+    case 3: return 4;  // black widow
+    default: return 2;  // giant spider
+    }
 }
 
 void set_monster_pose(monster_struct& m, pb::CreaturePose pose)
@@ -254,6 +292,7 @@ int kill_monster(int kill_selected)
 
 void character_attacks_monster(map_struct&, int x, int y)
 {
+    character_attack_animation();
     monster_struct* target = nullptr;
     for (auto& m : monster)
     {

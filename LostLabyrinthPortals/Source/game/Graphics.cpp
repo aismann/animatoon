@@ -389,16 +389,49 @@ void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)
     }
 }
 
+// 3D player (preferences.models_3d): walking while steps come in, the fight pose after an attack
+namespace
+{
+uint32_t g_player_last_step   = 0;  // ms of the last step frame
+uint32_t g_player_walk_start  = 0;  // ms when the current walk began
+uint32_t g_player_attack      = 0;  // ms of the last attack (0 = none yet)
+constexpr uint32_t kWalkLinger = 350;  // the walk pose stays this long after the last step
+constexpr uint32_t kAttackMs   = 600;  // = player3dshape::kPoseFight
+}  // namespace
+
+void character_attack_animation()
+{
+    g_player_attack = std::max(1u, P().elapsedMs());
+}
+
 void draw_character(int y_offset)
 {
     int facing = current_character.facing & 3, frame = current_character.frame & 1;
-    P().blit(sheets[SPRITE_Characters], facing * 64 + frame * 32, 0, 32, 32, 6 * 32.f, 6 * 32.f + y_offset);
+    if (!preferences.models_3d)
+    {
+        P().blit(sheets[SPRITE_Characters], facing * 64 + frame * 32, 0, 32, 32, 6 * 32.f, 6 * 32.f + y_offset);
+        return;
+    }
+    const uint32_t now = P().elapsedMs();
+    pb::CreaturePose pose = pb::CREATURE_IDLE;
+    uint32_t start        = g_player_last_step + kWalkLinger;
+    if (g_player_attack != 0 && now - g_player_attack < kAttackMs)
+        pose = pb::CREATURE_FIGHT, start = g_player_attack;
+    else if (g_player_last_step != 0 && now - g_player_last_step < kWalkLinger)
+        pose = pb::CREATURE_RUN, start = g_player_walk_start;
+    else if (g_player_attack != 0 && g_player_attack + kAttackMs > start)
+        start = g_player_attack + kAttackMs;  // idle goes on after the fight without a jump
+    P().creature(pb::CREATURE_PLAYER3D, 0, pose, facing, start, 6 * 32.f, 6 * 32.f + y_offset, 32, 32);
 }
 
 void current_character_change_frame()
 {
     if (++current_character.frame > 1)
         current_character.frame = 0;
+    const uint32_t now = P().elapsedMs();
+    if (g_player_last_step == 0 || now - g_player_last_step > kWalkLinger)
+        g_player_walk_start = now;
+    g_player_last_step = now;
 }
 
 void draw_right_panel()
@@ -1197,10 +1230,11 @@ void settings_screen()
         ROW_CONTROLLER,
         ROW_DRAW_MODE,
         ROW_SPRITE_FILTER,
+        ROW_MODELS_3D,
         ROW_BACK,
         ROW_COUNT
     };
-    const int row_x = 140, row_w = 360, row_h = 34, row_y0 = 90, row_step = 46;
+    const int row_x = 140, row_w = 360, row_h = 34, row_y0 = 80, row_step = 42;
     int selected = 0, last_mx = -1, last_my = -1;
     bool leave = false, key_lock = p.keyPushed(pb::K_ALL);
 
@@ -1244,6 +1278,9 @@ void settings_screen()
         case ROW_SPRITE_FILTER:
             preferences.sprite_filter = pb::nextSpriteFilter(preferences.sprite_filter, dir);
             P().setSpriteFilter(preferences.sprite_filter);
+            break;
+        case ROW_MODELS_3D:
+            preferences.models_3d = !preferences.models_3d;
             break;
         default:
             leave = true;
@@ -1304,12 +1341,14 @@ void settings_screen()
                                            message_list[MESSAGE_SETTINGS_LANGUAGE],
                                            message_list[MESSAGE_SETTINGS_CONTROLLER],
                                            message_list[MESSAGE_SETTINGS_DRAW_MODE],
-                                           message_list[MESSAGE_SETTINGS_SPRITE_FILTER]};
+                                           message_list[MESSAGE_SETTINGS_SPRITE_FILTER],
+                                           message_list[MESSAGE_SETTINGS_MODELS_3D]};
         const std::string values[kRows] = {
             on_off(preferences.music), on_off(preferences.sfx),
             langs.size() > 1 ? "< " + preferences.language + " >" : preferences.language,
             on_off(preferences.touch_controller), "< " + std::string(pb::drawModeName(preferences.draw_mode)) + " >",
-            "< " + std::string(pb::spriteFilterName(preferences.sprite_filter)) + " >"};
+            "< " + std::string(pb::spriteFilterName(preferences.sprite_filter)) + " >",
+            on_off(preferences.models_3d)};
         for (int r = 0; r < kRows; ++r)
         {
             int x, y, w, h;

@@ -128,6 +128,9 @@ enum CreatureId
     CREATURE_CUSTOM,      // made in the monster editor: variant = slot in pb::mon::Library, see CustomMonsterShape.h
     CREATURE_CRYSTAL,     // 3D mesh crystal sentinel, see CrystalShape.h
     CREATURE_SPIDER3D,    // 3D mesh spider, see Spider3DShape.h
+    CREATURE_ANTLION3D,   // 3D mesh ant lion, see Antlion3DShape.h
+    CREATURE_SCORPION3D,  // 3D mesh scorpion, see Scorpion3DShape.h
+    CREATURE_PLAYER3D,    // 3D player character, see Player3DShape.h
     CREATURE_COUNT
 };
 
