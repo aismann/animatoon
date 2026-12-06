@@ -245,6 +245,7 @@ void game_main()
     int mouse_walk = 0;  // 1 while a click/touch that started on the game screen is held
     uint32_t mouse_walk_start = 0;  // elapsedMs() when that click/touch went down
     int radial_key = 0;             // key chosen in the circle menu, handled in the next iteration
+    uint32_t e_repeat_at = 0;       // E held down: elapsedMs() when it ends the next turn (0 = E not held)
 
     try
     {
@@ -533,7 +534,16 @@ void game_main()
                 fast_turn = 1;  // E = just wait: show the monsters' turn quickly
                 update_screen = 1;
                 key_lock = 1;
+                e_repeat_at = p.elapsedMs() + 400;  // keep holding E: one turn after the other
             }
+            else if (e_repeat_at != 0 && game_paused == 0 && turn_ends == 0 && p.elapsedMs() >= e_repeat_at)
+            {
+                turn_ends = 1;
+                fast_turn = 1;
+                update_screen = 1;
+            }
+            if (!p.keyPushed(pb::letterKey('E')) || game_paused != 0)
+                e_repeat_at = 0;
             if (p.keyPushed(pb::letterKey('T')) && key_lock == 0)
                 scramble_item_db_tiles("Potion");
 
@@ -641,6 +651,8 @@ void game_main()
                         restore_attribute(i);
                 turn_ends = 0;
                 fast_turn = 0;
+                if (e_repeat_at != 0)
+                    e_repeat_at = p.elapsedMs() + 150;  // short breath between the repeated turns
                 update_screen = 1;
             }
 
