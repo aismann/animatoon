@@ -152,6 +152,36 @@ constexpr int drawModeFromName(std::string_view name)
     return name == "DrawNode" ? DRAW_MODE_DRAWNODE : name == "SpritePolygon" ? DRAW_MODE_POLYGON : DRAW_MODE_SPRITE;
 }
 
+// How MainScene shows the image sheets (PNG sprites); settings menu switches it. The value is the xBRZ factor.
+enum SpriteFilter
+{
+    SPRITE_FILTER_NORMAL = 1,  // the old way: the PNG as it is (nearest-neighbour when enlarged)
+    SPRITE_FILTER_XBRZ2  = 2,  // upscaled once with xBRZ 2x before it goes into the texture cache (SpriteEx), default
+    SPRITE_FILTER_XBRZ3  = 3,
+    SPRITE_FILTER_XBRZ4  = 4,
+    SPRITE_FILTER_MAX    = SPRITE_FILTER_XBRZ4
+};
+constexpr std::string_view spriteFilterName(int filter)
+{
+    return filter == SPRITE_FILTER_XBRZ2   ? "xBRZ 2x"
+           : filter == SPRITE_FILTER_XBRZ3 ? "xBRZ 3x"
+           : filter == SPRITE_FILTER_XBRZ4 ? "xBRZ 4x"
+                                           : "Normal";
+}
+constexpr int spriteFilterFromName(std::string_view name)
+{
+    return name == "Normal"    ? SPRITE_FILTER_NORMAL
+           : name == "xBRZ 3x" ? SPRITE_FILTER_XBRZ3
+           : name == "xBRZ 4x" ? SPRITE_FILTER_XBRZ4
+                               : SPRITE_FILTER_XBRZ2;
+}
+// next filter in the settings list (Normal -> 2x -> 3x -> 4x -> Normal), dir = +1 / -1
+constexpr int nextSpriteFilter(int filter, int dir)
+{
+    const int n = SPRITE_FILTER_MAX;  // values 1..n
+    return ((filter - 1 + dir) % n + n) % n + 1;
+}
+
 // native size of SHAPE_BODY in its own units = pixel size of the old Body.png
 constexpr float BODY_SHAPE_W = 379.f, BODY_SHAPE_H = 811.f;
 
@@ -160,6 +190,7 @@ struct Sheet
     std::string path;  // relative to the resource root (or absolute, see loadSheetFile)
     int w = 0, h = 0;
     bool keyBlack = true;  // pure black = transparent (PureBasic colour key); off for editor images
+    int cellW = 0, cellH = 0;  // grid of tiles / frames (0 = one picture); xBRZ scales every cell on its own
 };
 
 // decodes PNG / JPG bytes into RGBA (set by MainScene with ax::Image; the game thread uses it in the monster editor)
@@ -232,7 +263,8 @@ public:
     const std::string& resourceDiskRoot() const { return _resDiskRoot; }
 
     // ---- sheets (images)
-    int loadSheet(const std::string& relPath);  // dedups, reads image size from header
+    // dedups, reads image size from header; cellW/cellH = tile grid of the sheet (0 = one picture)
+    int loadSheet(const std::string& relPath, int cellW = 0, int cellH = 0);
     // an image file on disk (absolute path) with a known size, shown as it is (no black colour key)
     int loadSheetFile(const std::string& absPath, int w, int h);
     // ---- image decoding (PNG / JPG -> RGBA), see ImageDecoder
@@ -333,6 +365,12 @@ public:
         _drawModeKey = true;
     }
     void setDrawModeSaveHook(std::function<void(int)> hook) { _drawModeSaveHook = std::move(hook); }
+    // filter for the image sheets (pb::SpriteFilter), set by the game thread from the preferences, read by MainScene
+    void setSpriteFilter(int filter)
+    {
+        _spriteFilter = std::clamp(filter, (int)SPRITE_FILTER_NORMAL, (int)SPRITE_FILTER_MAX);
+    }
+    int spriteFilter() const { return _spriteFilter; }
     std::optional<std::string> takeScreenshotRequest();
     void signalFrameDone();
     bool takeListMenu(ListMenuState& io);  // true if open/content/selection changed (spec copied on content change)
@@ -360,6 +398,7 @@ private:
     std::atomic<int> _drawMode{DRAW_MODE_SPRITE};
     std::atomic<bool> _drawModeKey{false};
     std::function<void(int)> _drawModeSaveHook;  // game thread only
+    std::atomic<int> _spriteFilter{SPRITE_FILTER_XBRZ2};
 
     std::vector<Sheet> _sheets;
     ImageDecoder _imageDecoder;  // set once before the game thread starts

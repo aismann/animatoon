@@ -177,6 +177,7 @@ void load_preferences()
         path = res_path("config/preferences.xml");
     P().setControllerVisible(preferences.touch_controller != 0);
     P().setDrawMode(preferences.draw_mode);
+    P().setSpriteFilter(preferences.sprite_filter);
     if (!d.load(path))
         return;
     for (auto& a : d.root->attrs)
@@ -201,9 +202,12 @@ void load_preferences()
             preferences.stack_items = a.second == "yes";
         else if (a.first == "draw_mode")
             preferences.draw_mode = pb::drawModeFromName(a.second);
+        else if (a.first == "sprite_filter")
+            preferences.sprite_filter = pb::spriteFilterFromName(a.second);
     }
     P().setControllerVisible(preferences.touch_controller != 0);
     P().setDrawMode(preferences.draw_mode);
+    P().setSpriteFilter(preferences.sprite_filter);
 }
 
 void save_preferences()
@@ -222,6 +226,7 @@ void save_preferences()
     d.root->set("touch_controller", preferences.touch_controller ? "yes" : "no");
     d.root->set("stack_items", preferences.stack_items ? "yes" : "no");
     d.root->set("draw_mode", std::string(pb::drawModeName(preferences.draw_mode)));
+    d.root->set("sprite_filter", std::string(pb::spriteFilterName(preferences.sprite_filter)));
     d.save(P().writeRoot() + "/config/preferences.xml");
 }
 
@@ -443,7 +448,7 @@ void load_tileset(tileset_struct& ts)
     std::string rel = "tilesets/" + file_part(ts.image_filename);
     if (pb::fileSize(res_path(rel)) < 0)
         error_message("load_tileset: cannot find tileset image file {}", rel);
-    ts.sheet   = P().loadSheet(rel);
+    ts.sheet   = P().loadSheet(rel, 32, 32);  // 32x32 tiles: xBRZ scales each tile on its own
     ts.columns = P().sheet(ts.sheet).w / 32;
     ts.rows    = P().sheet(ts.sheet).h / 32;
     load_tile_type_definition(ts);

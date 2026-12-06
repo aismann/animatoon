@@ -55,9 +55,11 @@ public:
 
     // Returns the xBRZ-scaled texture of a file (loads, scales and caches it on first use).
     // Returns the normal texture when scale is 1 or the image format can't be scaled.
-    static Texture2D* getXbrzTexture(std::string_view filename, int scale = 0);
+    // cellW/cellH > 0: the image is a sheet of cells (tiles, animation frames) and every cell is scaled on its
+    // own, so xBRZ doesn't blend the edge of one tile into its neighbour.
+    static Texture2D* getXbrzTexture(std::string_view filename, int scale = 0, int cellW = 0, int cellH = 0);
     // Same for an image you already have; key is the TextureCache key (the "@xbrzN" suffix is added).
-    static Texture2D* getXbrzTexture(Image* image, std::string_view key, int scale = 0);
+    static Texture2D* getXbrzTexture(Image* image, std::string_view key, int scale = 0, int cellW = 0, int cellH = 0);
 
     // Factor a texture was scaled with: 1 for normal textures.
     static int getXbrzScale(const Texture2D* texture);

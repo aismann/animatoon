@@ -1,6 +1,7 @@
 #include "SpriteEx.h"
 
 #include <algorithm>
+#include <atomic>
 #include <format>
 #include <thread>
 #include <unordered_map>
@@ -114,6 +115,38 @@ void scaleParallel(int factor, const std::vector<uint32_t>& src, std::vector<uin
         t.join();
 }
 
+// every cell on its own (edges are clamped by xBRZ instead of looking into the neighbour cell); cells run in parallel
+void scaleCells(int factor, const std::vector<uint32_t>& src, std::vector<uint32_t>& trg, int w, int h, int cw, int ch)
+{
+    trg.assign(src.size() * factor * factor, 0);
+    const int cols = (w + cw - 1) / cw, rows = (h + ch - 1) / ch, cells = cols * rows;
+    const int tw   = w * factor;
+    std::atomic<int> next{0};
+    auto worker = [&] {
+        std::vector<uint32_t> in, out;
+        for (int i = next++; i < cells; i = next++)
+        {
+            const int x0 = (i % cols) * cw, y0 = (i / cols) * ch;
+            const int iw = std::min(cw, w - x0), ih = std::min(ch, h - y0);
+            in.resize((size_t)iw * ih);
+            out.resize(in.size() * factor * factor);
+            for (int y = 0; y < ih; ++y)
+                std::copy_n(&src[(size_t)(y0 + y) * w + x0], iw, &in[(size_t)y * iw]);
+            xbrz::scale(factor, in.data(), out.data(), iw, ih, xbrz::ColorFormat::argb, g_cfg);
+            const int ow = iw * factor;
+            for (int y = 0; y < ih * factor; ++y)
+                std::copy_n(&out[(size_t)y * ow], ow, &trg[(size_t)(y0 * factor + y) * tw + x0 * factor]);
+        }
+    };
+    const int n = std::clamp((int)std::thread::hardware_concurrency(), 1, std::min(16, cells));
+    std::vector<std::thread> threads;
+    for (int t = 1; t < n; ++t)
+        threads.emplace_back(worker);
+    worker();
+    for (auto& t : threads)
+        t.join();
+}
+
 Texture2D* registerTexture(Texture2D* tex, int scale, std::string_view key)
 {
     if (tex && scale > 1)
@@ -159,7 +192,16 @@ int SpriteEx::getXbrzScale(const Texture2D* texture)
     return it == r.end() ? 1 : it->second.scale;
 }
 
-Texture2D* SpriteEx::getXbrzTexture(Image* image, std::string_view key, int scale)
+namespace
+{
+std::string xbrzKey(std::string_view key, int scale, int cellW, int cellH)
+{
+    return cellW > 0 && cellH > 0 ? std::format("{}@xbrz{}_{}x{}", key, scale, cellW, cellH)
+                                  : std::format("{}@xbrz{}", key, scale);
+}
+}  // namespace
+
+Texture2D* SpriteEx::getXbrzTexture(Image* image, std::string_view key, int scale, int cellW, int cellH)
 {
     auto* cache = Director::getInstance()->getTextureCache();
     scale       = resolveScale(scale);
@@ -168,7 +210,7 @@ Texture2D* SpriteEx::getXbrzTexture(Image* image, std::string_view key, int scal
     if (scale < kMinScale)
         return cache->addImage(image, key);
 
-    const std::string xkey = std::format("{}@xbrz{}", key, scale);
+    const std::string xkey = xbrzKey(key, scale, cellW, cellH);
     if (auto* cached = cache->getTextureForKey(xkey))
         return registerTexture(cached, scale, xkey);
 
@@ -179,7 +221,10 @@ Texture2D* SpriteEx::getXbrzTexture(Image* image, std::string_view key, int scal
         return cache->addImage(image, key);
     }
     const int w = image->getWidth(), h = image->getHeight();
-    scaleParallel(scale, src, trg, w, h);
+    if (cellW > 0 && cellH > 0 && (cellW < w || cellH < h))
+        scaleCells(scale, src, trg, w, h, std::min(cellW, w), std::min(cellH, h));
+    else
+        scaleParallel(scale, src, trg, w, h);
 
     // back to Axmol RGBA8; premultiplied again if the source was (Axmol premultiplies PNGs on load by default)
     const bool premul = image->hasPremultipliedAlpha();
@@ -208,7 +253,7 @@ Texture2D* SpriteEx::getXbrzTexture(Image* image, std::string_view key, int scal
     return tex ? registerTexture(tex, scale, xkey) : cache->addImage(image, key);
 }
 
-Texture2D* SpriteEx::getXbrzTexture(std::string_view filename, int scale)
+Texture2D* SpriteEx::getXbrzTexture(std::string_view filename, int scale, int cellW, int cellH)
 {
     auto* cache = Director::getInstance()->getTextureCache();
     scale       = resolveScale(scale);
@@ -220,13 +265,14 @@ Texture2D* SpriteEx::getXbrzTexture(std::string_view filename, int scale)
     const std::string full = FileUtils::getInstance()->fullPathForFilename(filename);
     if (full.empty())
         return nullptr;
-    if (auto* cached = cache->getTextureForKey(std::format("{}@xbrz{}", full, scale)))
-        return registerTexture(cached, scale, std::format("{}@xbrz{}", full, scale));
+    const std::string xkey = xbrzKey(full, scale, cellW, cellH);
+    if (auto* cached = cache->getTextureForKey(xkey))
+        return registerTexture(cached, scale, xkey);
 
     auto* img      = new Image();
     Texture2D* tex = nullptr;
     if (img->initWithImageFile(full))
-        tex = getXbrzTexture(img, full, scale);
+        tex = getXbrzTexture(img, full, scale, cellW, cellH);
     img->release();
     return tex ? tex : cache->addImage(filename);
 }

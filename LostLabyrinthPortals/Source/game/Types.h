@@ -32,7 +32,7 @@ constexpr int MAX_NUMBER_OF_MONSTER_AFFLICTIONS = 5;
 constexpr int MAX_NUMBER_OF_ITEMS = 255;
 constexpr int MAX_NUMBER_OF_ITEM_ABILITY_BONI = 5;
 constexpr int MAX_NUMBER_OF_ITEM_UNEQUIP_CLASSES = 5;
-constexpr int MAX_NUMBER_OF_MESSAGES = 77;
+constexpr int MAX_NUMBER_OF_MESSAGES = 78;
 constexpr int SETTING_MAP_SCREEN_SCROLLING_STEP = 2;
 constexpr int INVENTORY_ROWS = 6;
 constexpr int INVENTORY_COLUMNS = 6;
@@ -124,7 +124,8 @@ enum Msg
     MESSAGE_POWER_UNMARK,         // id 73: power menu popup "Unmark"
     MESSAGE_MENU_SPLASH_EDITOR,   // id 74: main menu "Map Editor"
     MESSAGE_SETTINGS_DRAW_MODE,   // id 75: settings "Drawing mode" (DrawNode / Sprite / SpritePolygon)
-    MESSAGE_MENU_SPLASH_MONSTER_EDITOR  // id 76: main menu "Monster Editor"
+    MESSAGE_MENU_SPLASH_MONSTER_EDITOR,  // id 76: main menu "Monster Editor"
+    MESSAGE_SETTINGS_SPRITE_FILTER       // id 77: settings "Sprite filter" (Normal / xBRZ 2x / 3x / 4x)
 };
 
 // sprite sheets (ids into pb::Platform sheets, filled by load_sprites())
@@ -375,6 +376,7 @@ struct preferences_struct
     int touch_controller = 0;  // old on-screen controller buttons (d-pad, C U P I E, Esc, OK ...) on/off
     int stack_items = 0;  // 0 = every item holds its own inventory slot, 1 = identical items are stacked
     int draw_mode = pb::DRAW_MODE_SPRITE;  // how the DrawNode graphics are shown (pb::DrawMode)
+    int sprite_filter = pb::SPRITE_FILTER_XBRZ2;  // how the PNG sheets are shown (pb::SpriteFilter, 1 = old way)
     std::string language = "English";
 };
 

@@ -1,4 +1,5 @@
 #include "ListMenuView.h"
+#include "SpriteEx.h"
 
 #include <algorithm>
 
@@ -141,7 +142,8 @@ void ListMenuView::rebuild(bool keepScroll)
         {
             if (auto* tex = _textures(e.sheet))
             {
-                auto* icon = Sprite::createWithTexture(tex, Rect((float)e.sx, (float)e.sy, (float)e.sw, (float)e.sh));
+                Sprite* icon =
+                    SpriteEx::createWithTexture(tex, Rect((float)e.sx, (float)e.sy, (float)e.sw, (float)e.sh));
                 if (icon)
                 {
                     icon->setAnchorPoint(Vec2::zero);

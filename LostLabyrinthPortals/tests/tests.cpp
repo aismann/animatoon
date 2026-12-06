@@ -114,6 +114,27 @@ TEST(draw_mode_preference)
     CHECK(pb::Platform::get().drawMode() == pb::DRAW_MODE_SPRITE);
 }
 
+TEST(sprite_filter_preference)
+{
+    for (int f = pb::SPRITE_FILTER_NORMAL; f <= pb::SPRITE_FILTER_MAX; ++f)
+        CHECK(pb::spriteFilterFromName(pb::spriteFilterName(f)) == f);
+    CHECK(pb::spriteFilterFromName("unknown") == pb::SPRITE_FILTER_XBRZ2);  // default
+    CHECK(pb::nextSpriteFilter(pb::SPRITE_FILTER_XBRZ4, +1) == pb::SPRITE_FILTER_NORMAL);
+    CHECK(pb::nextSpriteFilter(pb::SPRITE_FILTER_NORMAL, -1) == pb::SPRITE_FILTER_XBRZ4);
+    ll::preferences.sprite_filter = pb::SPRITE_FILTER_NORMAL;  // the old way stays selectable
+    ll::save_preferences();
+    ll::load_preferences();
+    CHECK(ll::preferences.sprite_filter == pb::SPRITE_FILTER_NORMAL);
+    CHECK(pb::Platform::get().spriteFilter() == pb::SPRITE_FILTER_NORMAL);
+    ll::preferences.sprite_filter = pb::SPRITE_FILTER_XBRZ2;
+    ll::save_preferences();
+    ll::load_preferences();
+    CHECK(pb::Platform::get().spriteFilter() == pb::SPRITE_FILTER_XBRZ2);
+    // the sheets know their tile grid, so xBRZ can scale every tile on its own
+    const int s = pb::Platform::get().loadSheet("graphics/items.png", 32, 32);
+    CHECK(pb::Platform::get().sheet(s).cellW == 32 && pb::Platform::get().sheet(s).cellH == 32);
+}
+
 TEST(pb_resources)
 {
     CHECK(pb::fileExists("res:data/items.xml"));
@@ -219,6 +240,7 @@ TEST(game_databases_load)
     ll::item_db_resolve_names();
     CHECK(!ll::message_list[ll::MESSAGE_CHARACTER_INFO].empty());
     CHECK(ll::message_list[ll::MESSAGE_CHARACTER_INFO].find("???") == std::string::npos);
+    CHECK(ll::message_list[ll::MESSAGE_SETTINGS_SPRITE_FILTER].find("???") == std::string::npos);
     CHECK(std::ranges::count_if(ll::item_db, [](const auto& i) { return !i.name.empty(); }) > 0);
     CHECK(std::ranges::count_if(ll::monster_type_db, [](const auto& m) { return !m.name.empty(); }) > 0);
     CHECK(std::ranges::count_if(ll::power_db, [](const auto& p) { return !p.name.empty(); }) > 0);

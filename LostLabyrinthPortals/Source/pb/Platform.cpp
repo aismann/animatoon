@@ -192,12 +192,16 @@ static bool imageSize(std::string_view data, int& w, int& h)
 }
 
 // ------------------------------------------------------------------ sheets
-int Platform::loadSheet(const std::string& relPath)
+int Platform::loadSheet(const std::string& relPath, int cellW, int cellH)
 {
     std::scoped_lock lk(_mtx);
     if (auto it = std::ranges::find(_sheets, relPath, &Sheet::path); it != _sheets.end())
+    {
+        if (cellW > 0 && cellH > 0)
+            it->cellW = cellW, it->cellH = cellH;
         return static_cast<int>(it - _sheets.begin());
-    Sheet s{.path = relPath};
+    }
+    Sheet s{.path = relPath, .cellW = cellW, .cellH = cellH};
     if (auto data = readFile("res:" + relPath))
         imageSize(*data, s.w, s.h);
     _sheets.push_back(std::move(s));

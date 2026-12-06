@@ -28,7 +28,10 @@ private:
     };
 
     void measureFonts();
-    ax::Texture2D* loadSheetTexture(const std::string& relPath, bool keyBlackPixels = true);
+    // filter = pb::SpriteFilter: 1 = the PNG as it is (old way), 2..4 = upscaled with xBRZ through ax::SpriteEx
+    ax::Texture2D* loadSheetTexture(const std::string& relPath, bool keyBlackPixels = true, int filter = 1,
+                                    int cellW = 0, int cellH = 0);
+    ax::Texture2D* sheetTexture(int sheet);  // texture of a pb::Platform sheet (loaded on first use)
     void present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor);
     ax::Sprite* nextSprite();
     ax::Label* nextLabel(int font);
@@ -48,6 +51,7 @@ private:
     std::array<std::vector<ax::Label*>, pb::FONT_COUNT> _labels;
     std::array<size_t, pb::FONT_COUNT> _labelUsed{};
     std::vector<ax::Texture2D*> _textures;  // per sheet
+    int _spriteFilter = -1;  // pb::SpriteFilter the _textures were loaded with (-1 = none yet)
     ax::Texture2D* _white = nullptr;
     // All DrawNode graphics are shown as sprites baked with DrawNodeToSprite (see ShapeSpriteCache.h); the
     // DrawNodes are only drawn live until the picture for the current frame is baked.

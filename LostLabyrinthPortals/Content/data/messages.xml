@@ -304,4 +304,8 @@
     <text language="English">Monster Editor</text>
 	<text language="Deutsch">Monster-Editor</text>
   </message>
+  <message id="77">
+    <text language="English">Sprite filter</text>
+	<text language="Deutsch">Grafikfilter</text>
+  </message>
 </Lost_Labyrinth_Messages>

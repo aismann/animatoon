@@ -16,20 +16,21 @@ void load_sprites()
     {
         int id;
         const char* file;
+        int cell = 0;  // tile grid (square cells, 0 = one picture): xBRZ scales every cell on its own
     };
-    static const S list[]     = {{SPRITE_Characters, "graphics/characters.png"},
-                                 {SPRITE_Frame, "graphics/frame.png"},
-                                 {SPRITE_ABILITIES, "graphics/abilities.png"},
+    static const S list[]     = {{SPRITE_Characters, "graphics/characters.png", 32},
+                                 {SPRITE_Frame, "graphics/frame.png", 16},
+                                 {SPRITE_ABILITIES, "graphics/abilities.png", 32},
                                  // {SPRITE_SPLASH, "graphics/splash.png"},
-                                 {SPRITE_MONSTER, "graphics/monster.png"},
+                                 {SPRITE_MONSTER, "graphics/monster.png", 32},
                                  {SPRITE_MOUSEPOINTER, "graphics/mousepointer.png"},
                                  {SPRITE_BLOOD, "graphics/blood.png"},
-                                 {SPRITE_POWERS, "graphics/powers.png"},
-                                 {SPRITE_CURSOR, "graphics/cursor.png"},
-                                 {SPRITE_STARS, "graphics/starsprites.png"},
-                                 {SPRITE_MISSILES, "graphics/missiles.png"},
-                                 {SPRITE_ITEMS, "graphics/items.png"},
-                                 {SPRITE_FX, "graphics/fx.png"},
+                                 {SPRITE_POWERS, "graphics/powers.png", 32},
+                                 {SPRITE_CURSOR, "graphics/cursor.png", 32},
+                                 {SPRITE_STARS, "graphics/starsprites.png", 9},
+                                 {SPRITE_MISSILES, "graphics/missiles.png", 32},
+                                 {SPRITE_ITEMS, "graphics/items.png", 32},
+                                 {SPRITE_FX, "graphics/fx.png", 32},
                                  {SPRITE_BACKGROUND, "graphics/DesignerSmall.png"}};
     sheets[SPRITE_SILHOUETTE] = -1;  // body outline is a DrawNode now (pb::SHAPE_BODY, BodyShape.cpp)
     for (auto& s : list)
@@ -43,7 +44,7 @@ void load_sprites()
             }
             error_message("load_sprites(): can't load {}", s.file);
         }
-        sheets[s.id] = P().loadSheet(s.file);
+        sheets[s.id] = P().loadSheet(s.file, s.cell, s.cell);
     }
     for (int i = 0; i < 7; ++i)
         sheets[SPRITE_LIGHT1 + i] = P().loadSheet("graphics/light" + str(i + 1) + ".png");
@@ -1051,10 +1052,11 @@ void settings_screen()
         ROW_LANGUAGE,
         ROW_CONTROLLER,
         ROW_DRAW_MODE,
+        ROW_SPRITE_FILTER,
         ROW_BACK,
         ROW_COUNT
     };
-    const int row_x = 140, row_w = 360, row_h = 34, row_y0 = 100, row_step = 50;
+    const int row_x = 140, row_w = 360, row_h = 34, row_y0 = 90, row_step = 46;
     int selected = 0, last_mx = -1, last_my = -1;
     bool leave = false, key_lock = p.keyPushed(pb::K_ALL);
 
@@ -1094,6 +1096,10 @@ void settings_screen()
         case ROW_DRAW_MODE:
             preferences.draw_mode = (preferences.draw_mode + dir + pb::DRAW_MODE_COUNT) % pb::DRAW_MODE_COUNT;
             P().setDrawMode(preferences.draw_mode);
+            break;
+        case ROW_SPRITE_FILTER:
+            preferences.sprite_filter = pb::nextSpriteFilter(preferences.sprite_filter, dir);
+            P().setSpriteFilter(preferences.sprite_filter);
             break;
         default:
             leave = true;
@@ -1149,15 +1155,18 @@ void settings_screen()
         p.setFont(pb::FONT_DEFAULT);
         auto on_off                 = [](int v) { return message_list[v ? MESSAGE_ON : MESSAGE_OFF]; };
         preferences.draw_mode       = P().drawMode();  // F2 may have changed it meanwhile
-        const std::string labels[5] = {message_list[MESSAGE_SETTINGS_MUSIC], message_list[MESSAGE_SETTINGS_SFX],
-                                       message_list[MESSAGE_SETTINGS_LANGUAGE],
-                                       message_list[MESSAGE_SETTINGS_CONTROLLER],
-                                       message_list[MESSAGE_SETTINGS_DRAW_MODE]};
-        const std::string values[5] = {on_off(preferences.music), on_off(preferences.sfx),
-                                       langs.size() > 1 ? "< " + preferences.language + " >" : preferences.language,
-                                       on_off(preferences.touch_controller),
-                                       "< " + std::string(pb::drawModeName(preferences.draw_mode)) + " >"};
-        for (int r = 0; r < 5; ++r)
+        constexpr int kRows         = ROW_BACK;  // rows above the back button
+        const std::string labels[kRows] = {message_list[MESSAGE_SETTINGS_MUSIC], message_list[MESSAGE_SETTINGS_SFX],
+                                           message_list[MESSAGE_SETTINGS_LANGUAGE],
+                                           message_list[MESSAGE_SETTINGS_CONTROLLER],
+                                           message_list[MESSAGE_SETTINGS_DRAW_MODE],
+                                           message_list[MESSAGE_SETTINGS_SPRITE_FILTER]};
+        const std::string values[kRows] = {
+            on_off(preferences.music), on_off(preferences.sfx),
+            langs.size() > 1 ? "< " + preferences.language + " >" : preferences.language,
+            on_off(preferences.touch_controller), "< " + std::string(pb::drawModeName(preferences.draw_mode)) + " >",
+            "< " + std::string(pb::spriteFilterName(preferences.sprite_filter)) + " >"};
+        for (int r = 0; r < kRows; ++r)
         {
             int x, y, w, h;
             row_rect(r, x, y, w, h);
@@ -1170,7 +1179,7 @@ void settings_screen()
         }
         p.setFont(pb::FONT_SMALL);
         const std::string& hint = message_list[MESSAGE_SETTINGS_HINT];
-        p.text(320 - p.textWidth(hint) / 2, row_y0 + 5 * row_step + 4.f, hint, rgb(160, 160, 160));
+        p.text(320 - p.textWidth(hint) / 2, row_y0 + kRows * row_step + 4.f, hint, rgb(160, 160, 160));
         p.setFont(pb::FONT_DEFAULT);
         draw_back_button(selected == ROW_BACK);
         p.flip();

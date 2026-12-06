@@ -15,6 +15,7 @@
 #include "pb/MonsterModel.h"
 #include "WebShape.h"
 #include "GameHost.h"
+#include "SpriteEx.h"
 #include "axmol/audio/AudioEngine.h"
 
 using namespace ax;
@@ -289,21 +290,7 @@ bool MainScene::init()
     measureFonts();
 
     // scrollable menu lists of the game (ability selection) as ui::ListView above the game frame
-    _listMenu = ListMenuView::create(kH, [this](int sheet) -> Texture2D* {
-        auto& plat = pb::Platform::get();
-        if (sheet < 0 || sheet >= plat.sheetCount())
-            return nullptr;
-        if ((int)_textures.size() <= sheet)
-            _textures.resize((size_t)sheet + 1, nullptr);
-        if (!_textures[(size_t)sheet])
-        {
-            auto* t = loadSheetTexture(plat.sheet(sheet).path);
-            if (t)
-                t->setAliasTexParameters();
-            _textures[(size_t)sheet] = t;
-        }
-        return _textures[(size_t)sheet];
-    });
+    _listMenu = ListMenuView::create(kH, [this](int sheet) -> Texture2D* { return sheetTexture(sheet); });
     addChild(_listMenu, 10);
 
     // PNG / JPG decoding for the monster editor (runs on the game thread; ax::Image only decodes on the CPU)
@@ -574,7 +561,8 @@ Sprite* MainScene::nextSprite()
 {
     if (_spriteUsed == _sprites.size())
     {
-        auto* s = Sprite::create();
+        // SpriteEx: shows xBRZ textures in their original size (rects stay in PNG pixels), others like a Sprite
+        Sprite* s = SpriteEx::create();
         s->setAnchorPoint(Vec2::zero);
         _layer->addChild(s);
         _sprites.push_back(s);
@@ -603,12 +591,15 @@ Label* MainScene::nextLabel(int font)
 
 // PureBasic treats pure black as transparent for DisplayTransparentSprite() on images without an alpha
 // channel (colour key). Bake that into an alpha channel so the same blit code works in Axmol.
-ax::Texture2D* MainScene::loadSheetTexture(const std::string& relPath, bool keyBlackPixels)
+ax::Texture2D* MainScene::loadSheetTexture(const std::string& relPath, bool keyBlackPixels, int filter, int cellW,
+                                           int cellH)
 {
     auto* cache = _director->getTextureCache();
     bool isPng  = relPath.size() > 4 && relPath.compare(relPath.size() - 4, 4, ".png") == 0;
+    // editor images (no colour key) change on disk and are shown 1:1, so they never go through xBRZ
+    const bool xbrz = filter >= SpriteEx::kMinScale && keyBlackPixels;
     if (!isPng || !keyBlackPixels)
-        return cache->addImage(relPath);
+        return xbrz ? SpriteEx::getXbrzTexture(relPath, filter, cellW, cellH) : cache->addImage(relPath);
     std::string full    = FileUtils::getInstance()->fullPathForFilename(relPath);
     auto* img           = new Image();
     Texture2D* result   = nullptr;
@@ -636,12 +627,37 @@ ax::Texture2D* MainScene::loadSheetTexture(const std::string& relPath, bool keyB
             }
             auto* conv = new Image();
             if (conv->initWithRawData(rgba.data(), (ssize_t)rgba.size(), w, h, 8))
-                result = cache->addImage(conv, relPath);
+                result = xbrz ? SpriteEx::getXbrzTexture(conv, relPath + "#key", filter, cellW, cellH)
+                              : cache->addImage(conv, relPath);
             conv->release();
         }
     }
     img->release();
     return result ? result : cache->addImage(relPath);
+}
+
+ax::Texture2D* MainScene::sheetTexture(int sheet)
+{
+    auto& plat = pb::Platform::get();
+    if (sheet < 0 || sheet >= plat.sheetCount())
+        return nullptr;
+    // settings switched the sprite filter: load the sheets again (the old textures stay in the TextureCache)
+    if (const int filter = plat.spriteFilter(); filter != _spriteFilter)
+    {
+        _spriteFilter = filter;
+        std::ranges::fill(_textures, nullptr);
+    }
+    if ((int)_textures.size() <= sheet)
+        _textures.resize((size_t)sheet + 1, nullptr);
+    if (!_textures[(size_t)sheet])
+    {
+        const auto& sh = plat.sheet(sheet);
+        auto* t        = loadSheetTexture(sh.path, sh.keyBlack, _spriteFilter, sh.cellW, sh.cellH);
+        if (t)
+            t->setAliasTexParameters();
+        _textures[(size_t)sheet] = t;
+    }
+    return _textures[(size_t)sheet];
 }
 
 float MainScene::updateBakeScale()
@@ -864,14 +880,7 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
         {
             if (c.sheet < 0 || c.sheet >= sheetCount)
                 break;
-            if (!_textures[(size_t)c.sheet])
-            {
-                auto* t = loadSheetTexture(plat.sheet(c.sheet).path, plat.sheet(c.sheet).keyBlack);
-                if (t)
-                    t->setAliasTexParameters();
-                _textures[(size_t)c.sheet] = t;
-            }
-            auto* tex = _textures[(size_t)c.sheet];
+            auto* tex = sheetTexture(c.sheet);
             if (!tex)
                 break;
             auto* s = nextSprite();
