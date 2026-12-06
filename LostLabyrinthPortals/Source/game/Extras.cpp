@@ -429,18 +429,19 @@ void draw_body_condition(float x, float y)
     p.setFont(pb::FONT_SMALL);
     const uint32_t grey = pb::rgb(170, 170, 170);
 
-    // row 1: bars (hunger, thirst, ...)
-    float bx = x;
+    // one row per bar (hunger above thirst ...), the conditions below them
+    const float bx = x, rowH = 21;
+    float by = y;
     for (int i = 1; i < MAX_NUMBER_OF_ABILITIES; ++i)
     {
         const auto& ab = ability_db[i];
-        if (ab.name.empty() || ab.game_ends != 2 || ab.game_ends_val <= 0 || bx > x + 500)
+        if (ab.name.empty() || ab.game_ends != 2 || ab.game_ends_val <= 0 || by > y + 3 * rowH)
             continue;
         const int cur     = attribute_current_val(i);
         const float ratio = std::clamp(cur / float(ab.game_ends_val), 0.f, 1.f);
-        small_ability_icon(ab.tile, bx, y);
-        p.text(bx + 24, y + 3, ab.name_display.empty() ? ab.name : ab.name_display, grey);
-        const float barX = bx + 80, barY = y + 6, barW = 100, barH = 9;
+        small_ability_icon(ab.tile, bx, by);
+        p.text(bx + 24, by + 3, ab.name_display.empty() ? ab.name : ab.name_display, grey);
+        const float barX = bx + 80, barY = by + 6, barW = 100, barH = 9;
         p.box(barX, barY, barW, barH, pb::rgb(90, 90, 90));
         p.box(barX + 1, barY + 1, barW - 2, barH - 2, pb::rgb(20, 20, 20));
         const uint32_t fill = ratio < 0.5f ? pb::rgb(60, 190, 60) : (ratio < 0.75f ? pb::rgb(230, 200, 40) : pb::rgb(220, 50, 40));
@@ -449,12 +450,12 @@ void draw_body_condition(float x, float y)
         std::string state = status_text(i, cur);
         if (state.empty())
             state = ab.name == "Hunger" ? tr("Fed", "Satt") : (ab.name == "Thirst" ? tr("Not thirsty", "Kein Durst") : tr("OK", "OK"));
-        p.text(barX + barW + 6, y + 3, state, status_color(i, cur, pb::rgb(60, 190, 60)));
-        bx += 300;
+        p.text(barX + barW + 6, by + 3, state, status_color(i, cur, pb::rgb(60, 190, 60)));
+        by += rowH;
     }
 
-    // row 2: active conditions
-    const float ry = y + 24;
+    // active conditions under the bars
+    const float ry = by;
     std::string label = tr("Condition:", "Zustand:");
     p.text(x, ry + 3, label, grey);
     float cx = x + p.textWidth(label) + 8;

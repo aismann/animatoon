@@ -612,15 +612,15 @@ void character_info_screen()
                 std::string text = replace_string(dsp.message, "[value]", str(cur));
                 if (dsp.expanded_value_display == 1)
                     text = replace_string(dsp.message, "[value]", ability_expanded_value_display(i));
-                p.text((float)(56 + column * column_width), (float)(52 + row * 30), text, dsp.color);
+                p.text((float)(56 + column * column_width), (float)(52 + row * 28), text, dsp.color);
                 if (!dsp.message2.empty())
                 {
                     text = replace_string(dsp.message2, "[value]", str(cur));
                     if (dsp.expanded_value_display == 1)
                         text = replace_string(dsp.message2, "[value]", ability_expanded_value_display(i));
-                    p.text((float)(56 + column * column_width), (float)(68 + row * 30), text, dsp.color);
+                    p.text((float)(56 + column * column_width), (float)(68 + row * 28), text, dsp.color);
                 }
-                tiles.push_back({20 + column * column_width, 52 + row * 30, ability_db[i].tile});
+                tiles.push_back({20 + column * column_width, 52 + row * 28, ability_db[i].tile});
                 if (++row > 10)
                 {
                     row = 0;
@@ -629,13 +629,16 @@ void character_info_screen()
             }
         }
     }
+    // icons 28 px (rows are 28 apart, so the body condition rows fit below the abilities)
+    const int icon_cols = std::max(1, tile_columns[SPRITE_ABILITIES]);
     for (auto& t : tiles)
-        draw_sheet_tile(SPRITE_ABILITIES, t.tile, (float)t.x, (float)t.y, false);
+        p.blit(sheets[SPRITE_ABILITIES], (t.tile % icon_cols) * 32, (t.tile / icon_cols) * 32, 32, 32, (float)t.x,
+               (float)t.y, 255, true, 28, 28);
     // body outline: DrawNode vector graphic (BodyShape.cpp) instead of graphics/Body.png,
     // same place and size as the old blit (quarter of the 379 x 811 image)
     p.shape(pb::SHAPE_BODY, 410, 100, pb::BODY_SHAPE_W / 4, pb::BODY_SHAPE_H / 4);
     draw_equipment_on_body(410, 100, pb::BODY_SHAPE_W / 4, pb::BODY_SHAPE_H / 4);  // what is worn / held where
-    draw_body_condition(20, 386);  // hunger, thirst, poison, diseases ... below the abilities
+    draw_body_condition(20, 366);  // hunger, thirst, poison, diseases ... below the abilities
     draw_exit_button();
 }
 
