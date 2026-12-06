@@ -7,7 +7,7 @@ Alle Änderungen auf dem Branch `claude/LostLabyrinthPortals` (aismann/animatoon
 ## 06.12.2026
 
 ### Mesh-Editor
-- **Neuer Editor im Hauptmenü** (MESHHASH): Hier baust Du 3D-Monster aus Box, Kugel, Zylinder/Kegel und Pyramide, hängst sie an bewegliche Teile, animierst sie und gibst ihnen Werte und Verhalten. Bedienung steht in der README.
+- **Neuer Editor im Hauptmenü** (ac7b722): Hier baust Du 3D-Monster aus Box, Kugel, Zylinder/Kegel und Pyramide, hängst sie an bewegliche Teile, animierst sie und gibst ihnen Werte und Verhalten. Bedienung steht in der README.
   - Das Format ist dasselbe wie beim Monster-Editor: `view="mesh"`, `<solid prim part pos size rot taper detail color/>`, `pivot_z` an den Teilen und `shine` am Modell.
   - Neue Animationskanäle `rot_x`, `rot_y` und `z`.
   - Gezeichnet wird in 3D über `CustomMonsterShape` und `Soft3D.h`. Für die Blickrichtung dreht sich das Modell selbst.
