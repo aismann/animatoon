@@ -162,7 +162,7 @@ Hauptmenü → **Monster-Editor**. Macht aus einem Bild (`Content/monster_images
 
 Hauptmenü → **Mesh-Editor**. Baut 3D-Monster aus Grundkörpern (**Box, Kugel, Zylinder/Kegel, Pyramide**). Sie werden wie Kristallwächter und 3D-Spinne in Software mit Licht und schräger Kamera gezeichnet.
 
-* Start: **Leer**, **Beispiel Golem** oder **Beispiel Auge**, oder ein gespeichertes Mesh-Monster laden.
+* Start: **Leer**, ein **Beispiel** oder ein gespeichertes Mesh-Monster laden. Beispiele: Steingolem, Schwebendes Auge und alle eingebauten 3D-Modelle zum Ändern: Spieler, Schwarze Witwe, Tarantel, Riesenspinne, Spinnenkönigin, Jagdspinne, Bleiche Höhlenspinne, Ameisenlöwe, Schwarzer und Sandskorpion, Kristallwächter und Eiskristall (`Source/game/MeshExamples.cpp`).
 * Reiter:
   * **Teile**: Teile-Baum (Körper, Kopf, Arme, Beine ...) mit Eltern-Teil, Rolle und Drehpunkt (x, y, z). „Drehpunkt = Mitte“ setzt ihn auf die Mitte der Körper des Teils.
   * **Körper**: Grundkörper des gewählten Teils mit Form, Teil, Position, Größe, Drehung (x/y/z), Verjüngung (0 = Spitze, 1 = gerade), Detail (Kanten), Farbe (RGB oder Hex), Kopieren, gespiegelt Kopieren (links/rechts) und Löschen. Dazu der Glanz des ganzen Modells.

@@ -20,6 +20,7 @@
 #include "game/Game.h"
 
 #ifdef BUILD_MESHEDITOR  // BuildConfig.h
+#include "game/MeshExamples.h"
 #include "pb/MonsterModel.h"
 
 namespace ll
@@ -188,199 +189,6 @@ bool undo()
     return true;
 }
 
-uint32_t argb(int r, int g, int b)
-{
-    return 0xff000000u | ((uint32_t)std::clamp(r, 0, 255) << 16) | ((uint32_t)std::clamp(g, 0, 255) << 8) |
-           (uint32_t)std::clamp(b, 0, 255);
-}
-
-int addPart(Model& m, const std::string& name, Role role, int parent, float px, float py, float pz, int side = 0)
-{
-    Part p;
-    p.name   = name;
-    p.role   = role;
-    p.parent = parent;
-    p.pivot  = {px, py};
-    p.pivotZ = pz;
-    p.side   = side;
-    m.parts.push_back(p);
-    return (int)m.parts.size() - 1;
-}
-void addSolid(Model& m, Prim prim, int part, float x, float y, float z, float sx, float sy, float sz, uint32_t color,
-              float taper = 1.f, int detail = 8)
-{
-    Solid s;
-    s.prim   = prim;
-    s.part   = part;
-    s.x      = x, s.y = y, s.z = z;
-    s.sx     = sx, s.sy = sy, s.sz = sz;
-    s.color  = color;
-    s.taper  = taper;
-    s.detail = detail;
-    m.solids.push_back(s);
-}
-void wave(Model& m, int pose, int part, Channel ch, float amp, int cycles, float phase = 0.f)
-{
-    Track t;
-    t.part   = part;
-    t.ch     = ch;
-    t.amp    = amp;
-    t.cycles = cycles;
-    t.phase  = phase;
-    m.poses[(size_t)pose].tracks.push_back(t);
-}
-void keys(Model& m, int pose, int part, Channel ch, std::initializer_list<Key> ks)
-{
-    Track t;
-    t.part = part;
-    t.ch   = ch;
-    t.keys = ks;
-    m.poses[(size_t)pose].tracks.push_back(t);
-}
-
-// scales the whole model (solids, pivots and the moving tracks) by f
-void grow(Model& m, float f)
-{
-    for (auto& s : m.solids)
-    {
-        s.x *= f, s.y *= f, s.z *= f;
-        s.sx *= f, s.sy *= f, s.sz *= f;
-    }
-    for (auto& p : m.parts)
-    {
-        p.pivot.x *= f, p.pivot.y *= f;
-        p.pivotZ *= f;
-    }
-    for (auto& pa : m.poses)
-        for (auto& t : pa.tracks)
-            if (t.ch == Channel::X || t.ch == Channel::Y || t.ch == Channel::Z)
-            {
-                t.amp *= f;
-                for (auto& k : t.keys)
-                    k.v *= f;
-            }
-}
-
-// example: a stone golem with walking legs, swinging arms, a smashing fist and a fall backwards
-Model makeGolem()
-{
-    Model m;
-    m.name = "mesh_golem";
-    m.view = View::Mesh;
-    m.ensureRoot();  // part 0 = root
-    const uint32_t stone = argb(138, 132, 120), dark = argb(104, 100, 92), light = argb(160, 154, 142);
-    const int body = addPart(m, "body", Role::Body, 0, 0, 0, 7);
-    const int head = addPart(m, "head", Role::Head, body, 0, 0, 12);
-    const int armL = addPart(m, "arm_L", Role::Arm, body, -5.2f, 0, 11.f, -1);
-    const int armR = addPart(m, "arm_R", Role::Arm, body, 5.2f, 0, 11.f, 1);
-    const int legL = addPart(m, "leg_L", Role::Leg, 0, -2.2f, 0, 6.f, -1);
-    const int legR = addPart(m, "leg_R", Role::Leg, 0, 2.2f, 0, 6.f, 1);
-    addSolid(m, Prim::Box, body, 0, 0, 9, 8, 5, 6, stone);
-    addSolid(m, Prim::Box, body, 0, 2.5f, 9, 5, 0.6f, 4, dark);
-    addSolid(m, Prim::Sphere, body, -3.f, -0.3f, 12.1f, 2.6f, 2.6f, 1.2f, argb(79, 122, 58), 1.f, 6);  // moss
-    addSolid(m, Prim::Box, head, 0, 0.4f, 13.6f, 4, 4, 3, light);
-    addSolid(m, Prim::Box, head, -0.9f, 2.45f, 13.9f, 0.8f, 0.2f, 0.6f, argb(64, 224, 255));
-    addSolid(m, Prim::Box, head, 0.9f, 2.45f, 13.9f, 0.8f, 0.2f, 0.6f, argb(64, 224, 255));
-    for (int side = -1; side <= 1; side += 2)
-    {
-        const int arm = side < 0 ? armL : armR, leg = side < 0 ? legL : legR;
-        addSolid(m, Prim::Box, arm, side * 5.3f, 0, 8.6f, 2.4f, 2.4f, 6, stone);
-        addSolid(m, Prim::Sphere, arm, side * 5.4f, 0.3f, 5.2f, 3.2f, 3.2f, 3.0f, dark, 1.f, 8);
-        addSolid(m, Prim::Box, leg, side * 2.2f, 0, 3.4f, 2.6f, 3, 6, stone);
-        addSolid(m, Prim::Box, leg, side * 2.2f, 0.6f, 0.5f, 3, 4, 1, dark);
-    }
-    // idle: breathes, looks around
-    m.poses[0].length = 4.f;
-    wave(m, 0, body, Channel::Z, 0.25f, 2);
-    wave(m, 0, head, Channel::Rot, 8.f, 1);
-    wave(m, 0, armL, Channel::RotX, 4.f, 2, 0.25f);
-    wave(m, 0, armR, Channel::RotX, 4.f, 2, 0.75f);
-    // run: legs and arms swing against each other, heavy steps
-    m.poses[1].length = 0.6f;
-    wave(m, 1, legL, Channel::RotX, 30.f, 1);
-    wave(m, 1, legR, Channel::RotX, 30.f, 1, 0.5f);
-    wave(m, 1, armL, Channel::RotX, 22.f, 1, 0.5f);
-    wave(m, 1, armR, Channel::RotX, 22.f, 1);
-    wave(m, 1, body, Channel::Z, 0.4f, 2, 0.25f);
-    wave(m, 1, body, Channel::Rot, 4.f, 1);
-    // fight: right fist up, smash down
-    keys(m, 2, armR, Channel::RotX, {{0.f, 0.f}, {0.35f, 120.f}, {0.6f, -15.f}, {1.f, 0.f}});
-    keys(m, 2, body, Channel::RotX, {{0.f, 0.f}, {0.4f, -8.f}, {0.65f, 12.f}, {1.f, 0.f}});
-    keys(m, 2, body, Channel::Y, {{0.f, 0.f}, {0.6f, 1.2f}, {1.f, 0.f}});
-    // dead: falls backwards, the head rolls, fades out
-    keys(m, 3, 0, Channel::RotX, {{0.f, 0.f}, {0.3f, -88.f}, {1.f, -88.f}});
-    keys(m, 3, head, Channel::RotY, {{0.f, 0.f}, {0.4f, 0.f}, {0.6f, 25.f}, {1.f, 25.f}});
-    keys(m, 3, 0, Channel::Alpha, {{0.f, 0.f}, {0.6f, 0.f}, {1.f, -1.f}});
-    m.behavior.type = Behavior::Chase;
-    m.game.nameEn   = "Mesh Golem";
-    m.game.nameDe   = "Steingolem";
-    m.game.level     = 4;
-    m.game.hitpoints = 30;
-    m.game.attack    = 60;
-    m.game.defense   = 10;
-    m.game.strength  = 6;
-    m.game.armor     = 4;
-    m.game.speed     = 1;
-    m.game.tile      = 47;
-    grow(m, 1.6f);
-    m.ensureRoot();
-    m.fixPoseLengths();
-    return m;
-}
-
-// example: a floating eye with an iris that looks around and four circling stones
-Model makeEye()
-{
-    Model m;
-    m.name = "mesh_eye";
-    m.view = View::Mesh;
-    m.ensureRoot();  // part 0 = root
-    m.shine        = 0.7f;
-    const int body = addPart(m, "eye", Role::Body, 0, 0, 0, 11);
-    const int iris = addPart(m, "iris", Role::Head, body, 0, 0, 11);
-    const int ring = addPart(m, "ring", Role::Other, body, 0, 0, 11);
-    addSolid(m, Prim::Sphere, body, 0, 0, 11, 9, 9, 9, argb(226, 220, 206), 1.f, 12);
-    addSolid(m, Prim::Cylinder, iris, 0, 4.25f, 11, 4, 4, 0.8f, argb(60, 170, 90), 1.f, 12);
-    m.solids.back().rx = 90;
-    addSolid(m, Prim::Cylinder, iris, 0, 4.6f, 11, 2, 2, 0.4f, argb(10, 10, 12), 1.f, 10);
-    m.solids.back().rx = 90;
-    for (int k = 0; k < 4; ++k)  // four stones circle around the eye
-    {
-        const float a = (float)k * 1.5707963f + 0.785f;
-        addSolid(m, Prim::Sphere, ring, 7.f * std::cos(a), 7.f * std::sin(a), 11, 2.2f, 2.2f, 2.2f,
-                 argb(190, 150, 90), 1.f, 6);
-    }
-    m.poses[0].length = 4.f;
-    wave(m, 0, body, Channel::Z, 0.8f, 2);
-    wave(m, 0, iris, Channel::Rot, 25.f, 1);
-    wave(m, 0, iris, Channel::RotX, 10.f, 2, 0.25f);
-    wave(m, 0, ring, Channel::Rot, 180.f, 1);
-    m.poses[1].length = 0.5f;
-    wave(m, 1, body, Channel::RotX, 12.f, 0, 0.25f);  // leans forward
-    wave(m, 1, body, Channel::Z, 0.5f, 2);
-    wave(m, 1, ring, Channel::Rot, 360.f, 1);
-    keys(m, 2, body, Channel::Y, {{0.f, 0.f}, {0.4f, 3.f}, {1.f, 0.f}});
-    keys(m, 2, body, Channel::Bright, {{0.f, 0.f}, {0.4f, 0.5f}, {1.f, 0.f}});
-    keys(m, 3, 0, Channel::Z, {{0.f, 0.f}, {0.35f, -6.f}, {1.f, -6.f}});
-    keys(m, 3, body, Channel::Bright, {{0.f, 0.f}, {0.4f, -0.6f}, {1.f, -0.6f}});
-    keys(m, 3, 0, Channel::Alpha, {{0.f, 0.f}, {0.6f, 0.f}, {1.f, -1.f}});
-    m.behavior.type = Behavior::KeepDistance;
-    m.game.nameEn   = "Floating Eye";
-    m.game.nameDe   = "Schwebendes Auge";
-    m.game.level     = 3;
-    m.game.hitpoints = 14;
-    m.game.attack    = 55;
-    m.game.defense   = 25;
-    m.game.strength  = 3;
-    m.game.speed     = 2;
-    m.game.flying    = true;
-    m.game.tile      = 4;
-    grow(m, 1.3f);
-    m.ensureRoot();
-    m.fixPoseLengths();
-    return m;
-}
-
 void removePart(int i)
 {
     if (i <= 0 || i >= (int)g_m.parts.size())
@@ -518,23 +326,21 @@ void newMesh()
 {
     if (!maybeSave())
         return;
-    const int c = editor_choose(T("New 3D monster", "Neues 3D-Monster"),
-                                {T("Empty (one body part)", "Leer (ein Rumpf-Teil)"),
-                                 T("Example: stone golem", "Beispiel: Steingolem"),
-                                 T("Example: floating eye", "Beispiel: Schwebendes Auge")});
+    std::vector<std::string> choices{T("Empty (one body part)", "Leer (ein Rumpf-Teil)")};
+    for (int i = 0; i < meshex::count(); ++i)
+        choices.push_back(T("Example: ", "Beispiel: ") + T(meshex::nameEn(i).c_str(), meshex::nameDe(i).c_str()));
+    const int c = editor_choose(T("New 3D monster", "Neues 3D-Monster"), choices);
     if (c < 0)
         return;
     Model m;
-    if (c == 1)
-        m = makeGolem();
-    else if (c == 2)
-        m = makeEye();
+    if (c >= 1)
+        m = meshex::make(c - 1);
     else
     {
         m.view = View::Mesh;
         m.ensureRoot();
-        const int body = addPart(m, "body", Role::Body, 0, 0, 0, 6);
-        addSolid(m, Prim::Box, body, 0, 0, 6, 8, 8, 8, argb(150, 130, 110));
+        const int body = meshex::addPart(m, "body", Role::Body, 0, 0, 0, 6);
+        meshex::addSolid(m, Prim::Box, body, 0, 0, 6, 8, 8, 8, meshex::argb(150, 130, 110));
         m.name.clear();
     }
     if (c != 0)
@@ -784,7 +590,7 @@ void tabParts()
                 [] {
                     pushUndo();
                     const Part& par = g_m.parts[(size_t)g_part];
-                    g_part = addPart(g_m, std::format("part{}", g_m.parts.size()), Role::Other, g_part, par.pivot.x,
+                    g_part = meshex::addPart(g_m, std::format("part{}", g_m.parts.size()), Role::Other, g_part, par.pivot.x,
                                      par.pivot.y, par.pivotZ);
                     g_solid = -1;
                     changed();

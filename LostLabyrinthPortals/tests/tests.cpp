@@ -12,6 +12,7 @@
 
 #include "game/Game.h"
 #include "pb/MonsterBuild.h"
+#include "game/MeshExamples.h"
 #include "pb/MonsterModel.h"
 #include "pb/Platform.h"
 #include "pb/Xml.h"
@@ -605,6 +606,27 @@ TEST(game_models_3d_switch)  // settings "3D models": spiders, ant lion, scorpio
     CHECK(ll::creature_kind(widow) == pb::CREATURE_SPIDER3D && ll::creature_variant(widow) == 4);
     CHECK(ll::creature_kind(antlion) == pb::CREATURE_ANTLION3D);
     ll::preferences.models_3d = saved;
+}
+
+TEST(mesh_editor_examples)  // every example of the mesh editor is a valid mesh model and survives the xml
+{
+    CHECK(ll::meshex::count() >= 14);
+    for (int i = 0; i < ll::meshex::count(); ++i)
+    {
+        const pb::mon::Model m = ll::meshex::make(i);
+        const std::string what = ll::meshex::nameEn(i);
+        check(m.view == pb::mon::View::Mesh && !m.solids.empty() && !m.name.empty(), what);
+        check(!ll::meshex::nameDe(i).empty() && !m.game.nameDe.empty(), what);
+        for (const auto& so : m.solids)
+            check(so.part >= 0 && so.part < (int)m.parts.size(), what);
+        for (const auto& pa : m.poses)
+            for (const auto& tr : pa.tracks)
+                check(tr.part >= 0 && tr.part < (int)m.parts.size(), what);
+        pb::mon::Model r;
+        std::string err;
+        check(pb::mon::fromXml(pb::mon::toXml(m), r, &err) && r.solids.size() == m.solids.size(), what + " " + err);
+    }
+    CHECK(ll::meshex::make(-1).solids.empty() && ll::meshex::make(ll::meshex::count()).solids.empty());
 }
 
 TEST(game_string_lists)
