@@ -165,8 +165,49 @@ int number_of_equipped_items(const std::string& cls)
     return rc;
 }
 
+// Two hands: a two-handed weapon takes both, one-handed weapons and shields one each. So two one-handed
+// weapons (or weapon + shield) can be carried at the same time; a third hand item replaces one of them.
+static bool is_hand_class(const std::string& c)
+{
+    return c == "One-handed weapon" || c == "Shield" || c == "Two-handed weapon";
+}
+
+static void free_hands_for(int item_type)
+{
+    const std::string& cls = item_db[item_type].class_;
+    auto unequip_first = [](const char* c) {
+        for (auto& it : inventory)
+            if (it.equipped == 1 && item_db[it.type].class_ == c)
+            {
+                it.equipped = 0;
+                return true;
+            }
+        return false;
+    };
+    for (auto& it : inventory)  // a two-handed weapon always goes; it needs both hands itself
+        if (it.equipped == 1 && (item_db[it.type].class_ == "Two-handed weapon" || cls == "Two-handed weapon") &&
+            is_hand_class(item_db[it.type].class_))
+            it.equipped = 0;
+    if (cls == "Two-handed weapon")
+        return;
+    if (cls == "Shield")
+        unequip_first("Shield");  // only one shield
+    if (number_of_equipped_items("One-handed weapon") + number_of_equipped_items("Shield") >= 2)
+        unequip_first("One-handed weapon") || unequip_first("Shield");  // both hands full: the first one goes
+}
+
 static void unequip_item_class(int item_type)
 {
+    if (is_hand_class(item_db[item_type].class_))
+    {
+        free_hands_for(item_type);
+        // the other <unequip> classes of the item (not hand items) still apply
+        for (auto& it : inventory)
+            for (const auto& cls : item_db[item_type].unequip_item_class)
+                if (!cls.empty() && !is_hand_class(cls) && cls == item_db[it.type].class_)
+                    it.equipped = 0;
+        return;
+    }
     for (auto& it : inventory)
         for (const auto& cls : item_db[item_type].unequip_item_class)
             if (!cls.empty() && cls == item_db[it.type].class_)

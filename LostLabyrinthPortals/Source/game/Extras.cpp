@@ -264,8 +264,9 @@ std::vector<std::pair<int, int>> find_walk_path(int tx, int ty)
 // left of the picture). Every body place gets a box beside the body with a line to its spot; equipped items
 // are shown in their box, empty places keep the name of the place.
 // Item classes (items.xml class="..."): head "Helmet"/"Head", neck "Amulet"/"Necklace"/"Neck", chest "Armor",
-// feet "Boots"/"Shoes"/"Feet", hands "One-handed weapon"/"Two-handed weapon"/"Staff"/"Shield", "Belt", "Ring",
-// "Light source".
+// cloak "Cloak"/"Cape", feet "Boots"/"Shoes"/"Feet", hands "One-handed weapon" (one in each hand possible) /
+// "Two-handed weapon" / "Shield", ranged "Ranged weapon"/"Bow"/"Crossbow"/"Sling"/"Throwing weapon", "Belt",
+// "Ring", "Light source".
 void draw_equipment_on_body(float bx, float by, float bw, float bh)
 {
     auto& p = P();
@@ -273,11 +274,13 @@ void draw_equipment_on_body(float bx, float by, float bw, float bh)
     {
         S_HEAD,
         S_NECK,
+        S_CLOAK,
         S_RIGHT_HAND,
         S_RING1,
         S_FEET,
         S_CHEST,
         S_BELT,
+        S_RANGED,
         S_LEFT_HAND,
         S_RING2,
         S_LIGHT,
@@ -295,14 +298,16 @@ void draw_equipment_on_body(float bx, float by, float bw, float bh)
     Slot slots[S_COUNT] = {
         {"Head", "Kopf", 190, 55, true, 0, 0},
         {"Neck", "Hals", 200, 125, true, 1, 0},
-        {"Right hand", "Rechte Hand", 30, 430, true, 2, 0},
-        {"Ring", "Ring", 22, 458, true, 3, 0},
-        {"Feet", "Füße", 145, 785, true, 4, 0},
+        {"Cloak", "Umhang", 95, 165, true, 2, 0},
+        {"Right hand", "Rechte Hand", 30, 430, true, 3, 0},
+        {"Ring", "Ring", 22, 458, true, 4, 0},
+        {"Feet", "Füße", 145, 785, true, 5, 0},
         {"Chest", "Brust", 230, 230, false, 0, 0},
         {"Belt", "Gürtel", 250, 375, false, 1, 0},
-        {"Left hand", "Linke Hand", 350, 430, false, 2, 0},
-        {"Ring", "Ring", 357, 458, false, 3, 0},
-        {"Light", "Licht", 320, 300, false, 4, 0},
+        {"Ranged weapon", "Fernwaffe", 285, 160, false, 2, 0},
+        {"Left hand", "Linke Hand", 350, 430, false, 3, 0},
+        {"Ring", "Ring", 357, 458, false, 4, 0},
+        {"Light source", "Lichtquelle", 320, 300, false, 5, 0},
     };
 
     bool two_handed = false;
@@ -343,12 +348,16 @@ void draw_equipment_on_body(float bx, float by, float bw, float bh)
             put(S_FEET);
         else if (is({"Light source"}))
             put(S_LIGHT);
+        else if (is({"Cloak", "Cape"}))
+            put(S_CLOAK);
+        else if (is({"Ranged weapon", "Bow", "Crossbow", "Sling", "Throwing weapon"}))
+            put(S_RANGED);
     }
     // a two-handed weapon fills both hands: the left hand shows it too (greyed)
     const int left_hand_two = two_handed && slots[S_LEFT_HAND].item == 0 ? slots[S_RIGHT_HAND].item : 0;
 
     const float box = 34.f, step = 52.f;  // box + label line + gap
-    const float top = by - 44.f;          // 5 rows from y 56 to about 300 (body: 100 .. 303)
+    const float top = by - 50.f;          // 6 rows from y 50 to about 365 (body: 100 .. 303)
     const uint32_t frame = rgb(255, 100, 0), line_c = rgb(110, 70, 30);
     p.setFont(pb::FONT_SMALL);
     for (int s = 0; s < S_COUNT; ++s)
