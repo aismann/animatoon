@@ -4,9 +4,11 @@
 #include "BodyShape.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <iterator>
 #include <span>
+#include <vector>
 
 using namespace ax;
 
@@ -193,14 +195,79 @@ std::span<const Vec2> points(const Stroke& s)
 }
 }  // namespace
 
-namespace bodyshape
+namespace
 {
-void draw(DrawNode* d, [[maybe_unused]] bool background)  // white background is switched off for now
+// small deterministic random generator: the sketch looks the same every time it is drawn
+struct SketchRng
 {
-    if (!d)
+    uint32_t state;
+    float next()  // 0..1
+    {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        return (state & 0xffffff) / float(0xffffff);
+    }
+    float range(float a) { return (next() * 2.f - 1.f) * a; }  // -a..a
+};
+
+float polylineLength(std::span<const Vec2> p)
+{
+    float len = 0.f;
+    for (size_t i = 0; i + 1 < p.size(); ++i)
+        len += p[i].distance(p[i + 1]);
+    return len;
+}
+
+// one hand-drawn pass over a polyline: shifted a little, wobbling sideways, overshooting at the ends.
+// from / to (0..1) draw only a part of the line (used for the soft shading strokes).
+void sketchPass(DrawNode* d, std::span<const Vec2> p, SketchRng& rng, float thickness, const Color& c,
+                float wobble, float overshoot, Vec2 offset, float from = 0.f, float to = 1.f)
+{
+    const float total = polylineLength(p);
+    if (total <= 0.f)
         return;
-//    if (background)
-//        d->drawSolidRect(Vec2::zero, Vec2(kBodyWidth, kBodyHeight), Color(1.f, 1.f, 1.f, 1.f));
+    const float phase = rng.next() * 6.2832f;
+    const float freq  = 6.2832f / std::max(60.f, rng.next() * 160.f + 60.f);  // one wave every 60..220 units
+    auto pointAt = [&](size_t i, float dist) {
+        // normal of the polyline at point i
+        const Vec2 a = p[i == 0 ? 0 : i - 1], b = p[i + 1 < p.size() ? i + 1 : i];
+        Vec2 dir     = b - a;
+        if (dir.lengthSquared() < 1e-6f)
+            dir = Vec2(1.f, 0.f);
+        dir.normalize();
+        const Vec2 n = Vec2(-dir.y, dir.x);
+        return p[i] + offset + n * (wobble * std::sin(dist * freq + phase) + rng.range(wobble * 0.25f));
+    };
+    std::vector<Vec2> q;
+    q.reserve(p.size() + 2);
+    float dist = 0.f;
+    for (size_t i = 0; i < p.size(); ++i)
+    {
+        if (i > 0)
+            dist += p[i - 1].distance(p[i]);
+        const float t = dist / total;
+        if (t >= from && t <= to)
+            q.push_back(pointAt(i, dist));
+    }
+    if (q.size() < 2)
+        return;
+    // pencil lines run a bit past their end points
+    if (overshoot > 0.f)
+    {
+        Vec2 s = q[0] - q[1], e = q.back() - q[q.size() - 2];
+        if (s.lengthSquared() > 1e-6f)
+            q.insert(q.begin(), q[0] + s.getNormalized() * (overshoot * (0.4f + rng.next())));
+        if (e.lengthSquared() > 1e-6f)
+            q.push_back(q.back() + e.getNormalized() * (overshoot * (0.4f + rng.next())));
+    }
+    for (size_t i = 0; i + 1 < q.size(); ++i)
+        d->drawSegment(q[i], q[i + 1], thickness, c);
+}
+
+// old look: one clean line per stroke
+void drawClean(DrawNode* d)
+{
     for (const auto& s : kStrokes)
     {
         const float g = s.grey / 255.f;
@@ -210,6 +277,52 @@ void draw(DrawNode* d, [[maybe_unused]] bool background)  // white background is
         for (size_t i = 0; i + 1 < p.size(); ++i)
             d->drawSegment(p[i], p[i + 1], s.thickness, c);
     }
+}
+
+// sketch look: every stroke is drawn 2-3 times with thin, slightly wobbly pencil lines that overshoot,
+// long contours get an extra soft shading line beside them
+void drawSketch(DrawNode* d)
+{
+    uint32_t index = 0;
+    for (const auto& s : kStrokes)
+    {
+        ++index;
+        const auto p     = points(s);
+        const float len  = polylineLength(p);
+        const float g    = s.grey / 255.f;
+        SketchRng rng{0x9e3779b9u ^ (index * 2654435761u)};
+        const int passes = s.thickness > 4.5f ? 3 : 2;
+        const float thin = std::clamp(s.thickness * 0.55f, 1.6f, 3.f);
+        for (int k = 0; k < passes; ++k)
+        {
+            const float a = k == 0 ? 0.95f : 0.6f;
+            const Color c(g, g, 1.f, a);
+            sketchPass(d, p, rng, k == 0 ? thin : thin * 0.8f, c, k == 0 ? 1.2f : 2.6f,
+                       std::min(9.f, len * 0.08f), Vec2(rng.range(2.5f), rng.range(2.5f)));
+        }
+        if (len > 140.f)  // shading: a faint broken line next to long contours
+        {
+            const Color c(g, g, 1.f, 0.3f);
+            const float from = 0.15f + rng.next() * 0.15f;
+            sketchPass(d, p, rng, thin * 0.7f, c, 3.5f, 0.f, Vec2(rng.range(6.f), rng.range(6.f)), from,
+                       from + 0.35f + rng.next() * 0.25f);
+        }
+    }
+}
+}  // namespace
+
+namespace bodyshape
+{
+void draw(DrawNode* d, [[maybe_unused]] bool background)  // white background is switched off for now
+{
+    if (!d)
+        return;
+//    if (background)
+//        d->drawSolidRect(Vec2::zero, Vec2(kBodyWidth, kBodyHeight), Color(1.f, 1.f, 1.f, 1.f));
+    if (kSketchStyle)
+        drawSketch(d);
+    else
+        drawClean(d);
 }
 
 DrawNode* create(bool background)
