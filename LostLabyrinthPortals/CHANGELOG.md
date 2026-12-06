@@ -1,0 +1,121 @@
+# Änderungen – Lost Labyrinth: Portals (Axmol 3.0)
+
+Alle Änderungen auf dem Branch `claude/LostLabyrinthPortals` (aismann/animatoon), neueste zuerst. In Klammern steht der Commit. Bedienung und Tasten stehen in der [README](README.md).
+
+---
+
+## 06.12.2026
+
+### Charakter-Bildschirm
+- **Körperzustand** unter der Figur (be092e5, 3eaaacd, 8354f20):
+  - Balken für Hunger und darunter Durst (grün, gelb, rot), mit Zustandstext wie „Satt“, „Hungrig“, „Am Verhungern“, „Kein Durst“, „Durstig“, „Am Verdursten“.
+  - Zeile „Zustand:“ mit allen aktiven Effekten samt Symbol und Stärke: Keuchhusten, Schimmelkrankheit, Grabesfäule, Blind, Festgesetzt, Vergiftet, Magisches Schutzschild, Kampfeswut. Ist nichts aktiv, steht dort „gesund“.
+  - Position: `draw_body_condition(340, 348)` in `Character.cpp`. Die Eigenschaften links sind unverändert (32 px pro Zeile).
+- **Fehler behoben:** Die deutschen Anzeigen „Durstig“ und „Am Verdursten“ hatten in `abilities.xml` keinen Typ und erschienen deshalb nie im Statusfeld des Hauptbildschirms (be092e5).
+- **Figur** (b6fbcd5, 9164a4c):
+  - Neue, schlichte **Unisex-Figur** als lockere Bleistiftskizze, ohne Anatomie-Details.
+  - Auswahl über `kBodyStyle` in `BodyShape.h`: `Unisex` (Standard), `Sketch` (detaillierte Skizze), `Clean` (alter Umriss).
+- **Ausrüstung am Körper** (c984c35, 15420c2, b193e85):
+  - 12 Plätze, jeder mit Linie zur Körperstelle. Links: Kopf, Hals, Umhang, rechte Hand, Ring, Füße. Rechts: Brust, Gürtel, Fernwaffe, linke Hand, Ring, Lichtquelle.
+  - Eine Zweihandwaffe erscheint in der linken Hand ausgegraut.
+  - Für Umhang, Fernwaffe, Kopf, Hals und Füße gibt es in `items.xml` noch keine Gegenstände.
+
+### Ausrüstung
+- **Beidhändig** (b193e85):
+  - Zwei Einhandwaffen oder Einhandwaffe + Schild gleichzeitig. Ein drittes Hand-Item ersetzt das zuerst angelegte.
+  - Eine **Zweihandwaffe** belegt beide Hände: Wer sie anlegt, legt Schild und andere Waffen ab, und umgekehrt.
+  - Die Boni beider Waffen werden addiert.
+
+### Neue Spielfunktionen (c984c35)
+- **Automap (M):** zeigt alle schon gesehenen Felder der Karte. Sie wird mit der Karte gespeichert (Attribut `automap`).
+- **Nachrichten-Log (L):** die letzten 200 Meldungen, scrollbar.
+- **Klick-Laufen:** Ein Klick auf ein entferntes Feld führt die Figur auf dem kürzesten bekannten Weg dorthin. Der Lauf stoppt bei Taste, Klick, Portal, Blockade, neuem Monster oder Schaden.
+- **5 Spielstände:** Hauptmenü → „Spielstand“, mit Charakter, Karte und Datum je Platz.
+- **T** (Tränke mischen) gibt es nur noch in Debug-Builds.
+- Kreismenü um die Figur hat jetzt auch M und L.
+
+### Runden schneller (d8565e4, 163baf6)
+- Mit **E** ziehen alle Monster gleichzeitig, mit schneller Animation.
+- **E gedrückt halten** spielt eine Runde nach der anderen (400 ms, dann alle 150 ms). Das stoppt, sobald ein neues Monster sichtbar wird oder man Schaden nimmt.
+
+### Grafik
+- **SpriteEx** (87beade): `ax::SpriteEx` auf Basis von `ax::Sprite`. Texturen werden vor dem TextureCache mit **xBRZ** hochskaliert (Faktor 2 bis 6). `Source/xbrz/` steht unter GPL-3.0.
+- **Grafikfilter in den Einstellungen** (5a13989): Normal (alter Weg), xBRZ 2x/3x/4x (Standard xBRZ 2x). Jede Kachel wird einzeln skaliert.
+
+### Build
+- **BuildConfig.h** (ebbe992): `BUILD_GAME`, `BUILD_MAPEDITOR`, `BUILD_MONSTEREDITOR` steuern, was gebaut wird. Alle 7 Kombinationen bauen.
+- **MSVC-Fehler** bei der Datumsanzeige der Spielstände behoben (`time_point_cast`, 2895916).
+
+### Dokumentation
+- **README** mit vollständiger Spielanleitung: Tasten, Maus/Touch, Bildschirme, Regeln, Einstellungen, Editoren (2e809cd).
+- Diese Datei.
+
+---
+
+## 05.12.2026
+
+### Monster
+- **Monster-Editor** im Hauptmenü (cc5dc69): macht aus einem Bild ein DrawNode-Monster (Freistellen, Farben, Konturen), mit AutoRig für die Körperteile, automatischen Animationen (Ruhe, Laufen, Kampf, Tod) und Verhaltens-KI (aggressiv, fliehen, wandern, bewachen, Rudel). Eigene Monster bekommen Typ-IDs ab 200.
+- **Tiger** (bd0f691, normal und weiß) und **Zombie** (f834e4b, grün und grau) als animierte DrawNode-Monster.
+- Riesenspinne Typ 4 ist wieder ein Sprite, die DrawNode-Riesenspinne ist Typ 71 (324a6c5).
+
+### Spinnennetze
+- Spinnennetze als DrawNode (`WebShape`) (8733990, ed73c01, 3c6f60a, f535874, 9d80687, 38cece3, d98bbeb):
+  - beliebige Größe in Feldern, Mittelpunkt auf einem von 9 Ankerpunkten des Feldes
+  - drei Fadenstärken
+  - Zufallsnetze, 2 im Hidden Valley
+  - jedes Netz wird einmal gebaut und zwischengespeichert
+
+### Map-Editor
+- Knopf **„Dungeon automatisch generieren“** (D) (41580ed).
+
+### Darstellung
+- DrawNode-Grafiken werden über **DrawNodeToSprite** als Sprites gezeichnet (1c54073).
+- **Zeichenmodus** umschaltbar: DrawNode, Sprite oder SpritePolygon (F2 und Einstellungen) (3dd08d2).
+- DrawNode-Animationen werden in Sheets vorgebacken. Das behebt den D3D12-Absturz (a8619ed).
+- Die Befehlspuffer werden pro Frame wiederverwendet statt neu angelegt (11d6ce1).
+
+### Code-Qualität
+- **C++23-Modernisierung** in 4 Schritten (3ee90e2, 2c6b770, 09dfff0, d9e9c5c): Plattformschicht, Hilfsfunktionen (`std::format`, `std::clamp` usw.), Spiellogik (`std::array`, range-for), DrawNode-Formen (`constexpr`-Tabellen).
+- `enum class` für Zeichenbefehle, Kreaturen-Posen und Editor-Eigenschaften (4aa21b9).
+- XML wird mit Axmols **pugixml** unter `pb::XmlDoc` geparst (73748ad).
+- **Tests** für `game/` und `pb/` sowie ein GitHub-Actions-Check (86a95a4). Compiler-Warnungen sind beseitigt, und die CI behandelt Warnungen als Fehler (80f3522).
+
+---
+
+## 04.12.2026
+
+### Monster
+- **Spinnen** (82f7e2d): 4 Looks (Riese, Königin, Tarantel, Witwe), dazu **Ameisenlöwe** und **Skorpion** (70e2f6f). Alle sind animierte DrawNode-Monster mit den Posen Ruhe, Laufen, Kampf und Tod.
+
+### Map-Editor
+- **Map-Editor im Spiel** (c7b5686): Kacheln, Monster, Gegenstände, Dungeons und alle Feld-Eigenschaften setzen, Karten-Eigenschaften bearbeiten, neue Karten anlegen, laden und speichern, mit Undo, Raster und Test-Spiel.
+- **Ereignis-Übersicht** (E) zum Anlegen, Bearbeiten und Löschen von Ereignissen, auch mit Verwandlungen (afbfd77).
+
+### Kräfte-Menü
+- Kräfte werden wie im Inventar gewählt: Popup mit „Kraft benutzen“ und „Abbrechen“, klar markierte Auswahl (c205413, 632b8ea, 4fe2ab4).
+- Benutzte Kräfte bleiben markiert und werden mit dem Charakter gespeichert. Leertaste schaltet die Markierung um (e89787f).
+- **Test-Kräfte pro Level** über das Attribut `powers="..."` in der Karten-XML, auch in generierten Dungeon-Ebenen. Gelernte Level-Kräfte bleiben erhalten (526d82f, b148bbe, 49f8f51).
+
+### Charakter-Bildschirm
+- Körperumriss als **DrawNode** statt Body.png (70c7126).
+
+### Übernommene lokale Änderungen von Peter (804cccb, 58a9969)
+- **Touch-Steuerung** mit MobileController: Steuerkreuz und die Knöpfe C U P I E, Esc und OK. In den Einstellungen als „Bildschirm-Tasten“ abschaltbar, Standard aus.
+- **Klick/Tippen auf die Karte** macht einen Schritt, gedrückt halten läuft weiter.
+- **Kreismenü** über Klick auf die Figur oder Tab.
+- **Eigenschaften-Bildschirm** als scrollbare Liste (`ui::ListView`). Inventar und Kräfte sind mit Maus und Touch bedienbar.
+- **Hauptmenü:** Einstellungen (Musik, Soundeffekte, Sprache), Anleitung / Hilfe, Credits.
+- Designer-Hintergrund, Splash-Sheet entfernt.
+
+---
+
+## 03.12.2026
+- **Inventar:** Standardmäßig belegt jeder Gegenstand einen eigenen Platz. Stapeln lässt sich mit `stack_items="yes"` in `preferences.xml` einschalten (6e24d8c, 1791d9e).
+
+## 02.12.2026
+- Plattform-Einstiegsdateien für Windows und macOS aus der Axmol-Vorlage (bb04219).
+- Spieldaten werden beim Start über FileUtils und `Content/manifest.txt` geladen. Das behebt den Zugriff unter Android (fb282a9).
+
+## 17.11.2026
+- **Port** von Lost Labyrinth: Portals (PureBasic 3.0.2) nach C++ / Axmol 3.0 (b13a0cc).
