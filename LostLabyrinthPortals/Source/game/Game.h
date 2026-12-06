@@ -291,6 +291,7 @@ std::vector<std::pair<int, int>> find_walk_path(int tx, int ty);
 void save_slot_screen();
 // character screen: equipped items next to the body outline
 void draw_equipment_on_body(float bx, float by, float bw, float bh);
+void draw_body_condition(float x, float y);  // hunger / thirst bars and active conditions (character screen)
 
 void move_all_monster();  // all monsters move at once, their slide animations run together
 // 1 while a turn ended with the E key is processed: monster moves / attacks / effects are shown faster

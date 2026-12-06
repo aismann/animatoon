@@ -351,8 +351,8 @@
 		<display type="main screen status panel" language="English" start_value="51" end_value="100" message="Thirsty" color="$ff0000"/>
 		<display type="main screen status panel" language="English" start_value="101" end_value="32000" message="Dying of thirst" color="$0000ff"/>
 		<name language="Deutsch">Durst</name>
-		<display language="Deutsch" start_value="51" end_value="100" message="Durstig" color="$ff0000"/>
-		<display language="Deutsch" start_value="101" end_value="999" message="Am Verdursten" color="$0000ff"/>
+		<display type="main screen status panel" language="Deutsch" start_value="51" end_value="100" message="Durstig" color="$ff0000"/>
+		<display type="main screen status panel" language="Deutsch" start_value="101" end_value="32000" message="Am Verdursten" color="$0000ff"/>
 		<game_ends_message language="Deutsch">Du bist verdurstet.</game_ends_message>
 	</ability>
 	<ability name="Monsters Killed" id="97" attribute="no" tile="20" color="$0000ff" xp="no" minimum="0" modify_with_each_kill="1">

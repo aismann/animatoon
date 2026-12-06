@@ -392,4 +392,101 @@ void draw_equipment_on_body(float bx, float by, float bw, float bh)
     p.setFont(pb::FONT_DEFAULT);
 }
 
+
+// ================================================================ body condition (character screen)
+// Hunger, thirst and every other value that ends the game when it climbs too high get a bar; diseases,
+// poison, blindness, magic shield and the like (temporary values that run down each turn) are listed
+// with their icon while they are active.
+namespace
+{
+// text of the "main screen status panel" display that fits the current value, empty if none
+std::string status_text(int id, int cur)
+{
+    for (const auto& dsp : ability_db[id].display)
+        if (dsp.type == 1 && !dsp.message.empty() && dsp.start_value <= cur && dsp.end_value >= cur)
+            return dsp.message;
+    return {};
+}
+
+uint32_t status_color(int id, int cur, uint32_t fallback)
+{
+    for (const auto& dsp : ability_db[id].display)
+        if (dsp.type == 1 && !dsp.message.empty() && dsp.start_value <= cur && dsp.end_value >= cur)
+            return dsp.color;
+    return fallback;
+}
+
+void small_ability_icon(int tile, float x, float y)
+{
+    const int cols = std::max(1, tile_columns[SPRITE_ABILITIES]);
+    P().blit(sheets[SPRITE_ABILITIES], (tile % cols) * 32, (tile / cols) * 32, 32, 32, x, y, 255, false, 20, 20);
+}
+}  // namespace
+
+void draw_body_condition(float x, float y)
+{
+    auto& p = P();
+    p.setFont(pb::FONT_SMALL);
+    const uint32_t grey = pb::rgb(170, 170, 170);
+
+    // row 1: bars (hunger, thirst, ...)
+    float bx = x;
+    for (int i = 1; i < MAX_NUMBER_OF_ABILITIES; ++i)
+    {
+        const auto& ab = ability_db[i];
+        if (ab.name.empty() || ab.game_ends != 2 || ab.game_ends_val <= 0 || bx > x + 500)
+            continue;
+        const int cur     = attribute_current_val(i);
+        const float ratio = std::clamp(cur / float(ab.game_ends_val), 0.f, 1.f);
+        small_ability_icon(ab.tile, bx, y);
+        p.text(bx + 24, y + 3, ab.name_display.empty() ? ab.name : ab.name_display, grey);
+        const float barX = bx + 80, barY = y + 6, barW = 100, barH = 9;
+        p.box(barX, barY, barW, barH, pb::rgb(90, 90, 90));
+        p.box(barX + 1, barY + 1, barW - 2, barH - 2, pb::rgb(20, 20, 20));
+        const uint32_t fill = ratio < 0.5f ? pb::rgb(60, 190, 60) : (ratio < 0.75f ? pb::rgb(230, 200, 40) : pb::rgb(220, 50, 40));
+        if (ratio > 0.f)
+            p.box(barX + 1, barY + 1, std::max(1.f, (barW - 2) * ratio), barH - 2, fill);
+        std::string state = status_text(i, cur);
+        if (state.empty())
+            state = ab.name == "Hunger" ? tr("Fed", "Satt") : (ab.name == "Thirst" ? tr("Not thirsty", "Kein Durst") : tr("OK", "OK"));
+        p.text(barX + barW + 6, y + 3, state, status_color(i, cur, pb::rgb(60, 190, 60)));
+        bx += 300;
+    }
+
+    // row 2: active conditions
+    const float ry = y + 24;
+    std::string label = tr("Condition:", "Zustand:");
+    p.text(x, ry + 3, label, grey);
+    float cx = x + p.textWidth(label) + 8;
+    bool any = false;
+    for (int i = 1; i < MAX_NUMBER_OF_ABILITIES; ++i)
+    {
+        const auto& ab = ability_db[i];
+        if (ab.name.empty() || ab.attribute != 0 || ab.not_shown_if_zero == 0 || ab.change_per_turn >= 0)
+            continue;
+        const int cur = attribute_current_val(i);
+        if (cur <= 0)
+            continue;
+        std::string text = status_text(i, cur);
+        if (text.empty())
+            text = ab.name_display.empty() ? ab.name : ab.name_display;
+        if (const auto semi = text.find(';'); semi != std::string::npos)  // "Poisoned; -1 HP per turn" -> "Poisoned"
+            text.resize(semi);
+        text += " (" + str(cur) + ")";
+        const float w = 22 + p.textWidth(text) + 12;
+        if (cx + w > 616)
+        {
+            p.text(cx, ry + 3, "...", grey);
+            break;
+        }
+        small_ability_icon(ab.tile, cx, ry);
+        p.text(cx + 22, ry + 3, text, status_color(i, cur, ab.color));
+        cx += w;
+        any = true;
+    }
+    if (!any)
+        p.text(cx, ry + 3, tr("healthy", "gesund"), pb::rgb(60, 190, 60));
+    p.setFont(pb::FONT_DEFAULT);
+}
+
 }  // namespace ll
