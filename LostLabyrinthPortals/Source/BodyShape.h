@@ -12,8 +12,10 @@ namespace bodyshape
 constexpr float kBodyWidth  = pb::BODY_SHAPE_W;  // 379, same as Body.png
 constexpr float kBodyHeight = pb::BODY_SHAPE_H;  // 811
 
-// true: hand-drawn pencil sketch (several wobbly thin lines per stroke), false: the old clean outline
-constexpr bool kSketchStyle = true;
+// Clean: the outline traced from Body.png, Sketch: the same outline as a detailed pencil sketch,
+// Unisex: a simple neutral figure (no anatomy details) drawn as a loose pencil sketch
+enum class BodyStyle { Clean, Sketch, Unisex };
+constexpr BodyStyle kBodyStyle = BodyStyle::Unisex;
 
 // Draws the figure into `d` in image units (0..kBodyWidth x 0..kBodyHeight). Scale the node to place it.
 // background = true fills the image rectangle white first, like the old opaque blit of Body.png.

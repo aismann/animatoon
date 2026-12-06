@@ -309,6 +309,103 @@ void drawSketch(DrawNode* d)
         }
     }
 }
+
+// ---- simple unisex figure (a loose mannequin sketch, no anatomy details) --------------------------------
+// Control points in image coordinates (379 x 811, y down) of the right half of the figure (seen from the
+// front), from the neck around the arm and down the outer leg to the crotch. The left half is mirrored at
+// x = 190. The figure keeps the old proportions so the equipment slots still point at the right places.
+constexpr float kMirrorX = 380.f;
+constexpr Vec2 kUnisexHalf[] = {
+    {207.f, 112.f}, {208.f, 140.f},                                   // neck
+    {238.f, 152.f}, {270.f, 164.f}, {290.f, 186.f},                   // shoulder
+    {299.f, 235.f}, {311.f, 295.f}, {325.f, 355.f}, {338.f, 408.f},   // outer arm
+    {352.f, 428.f}, {362.f, 452.f}, {356.f, 472.f}, {342.f, 476.f}, {332.f, 462.f},  // hand
+    {322.f, 418.f}, {305.f, 355.f}, {290.f, 295.f}, {276.f, 240.f},   // inner arm up to the armpit
+    {270.f, 275.f}, {262.f, 325.f}, {260.f, 360.f},                   // flank, slight waist
+    {270.f, 405.f}, {272.f, 445.f},                                   // hip
+    {266.f, 505.f}, {257.f, 565.f}, {249.f, 625.f}, {244.f, 670.f}, {238.f, 725.f}, {232.f, 760.f},  // outer leg
+    {240.f, 780.f}, {236.f, 795.f}, {207.f, 798.f}, {199.f, 786.f},   // foot
+    {201.f, 758.f}, {205.f, 700.f}, {207.f, 640.f}, {205.f, 565.f}, {199.f, 490.f}, {190.f, 452.f},  // inner leg
+};
+constexpr Vec2 kHeadCenter{190.f, 60.f};
+constexpr float kHeadRx = 40.f, kHeadRy = 53.f;
+
+Vec2 toNode(Vec2 image) { return Vec2(image.x, bodyshape::kBodyHeight - image.y); }
+
+// Catmull-Rom through the control points, `steps` points per section
+std::vector<Vec2> smooth(std::span<const Vec2> c, int steps)
+{
+    std::vector<Vec2> out;
+    if (c.size() < 2)
+        return out;
+    for (size_t i = 0; i + 1 < c.size(); ++i)
+    {
+        const Vec2 p0 = c[i == 0 ? 0 : i - 1], p1 = c[i], p2 = c[i + 1], p3 = c[i + 2 < c.size() ? i + 2 : i + 1];
+        for (int k = 0; k < steps; ++k)
+        {
+            const float t = k / float(steps), t2 = t * t, t3 = t2 * t;
+            out.push_back((p1 * 2.f + (p2 - p0) * t + (p0 * 2.f - p1 * 5.f + p2 * 4.f - p3) * t2 +
+                           (p1 * 3.f - p0 - p2 * 3.f + p3) * t3) *
+                          0.5f);
+        }
+    }
+    out.push_back(c.back());
+    return out;
+}
+
+// draws a long line as several loose pieces that overlap a little, like quick pencil strokes
+void sketchLong(DrawNode* d, const std::vector<Vec2>& line, SketchRng& rng, const Color& c, float thickness)
+{
+    size_t start = 0;
+    while (start + 1 < line.size())
+    {
+        size_t end   = start;
+        float length = 0.f;
+        const float want = 110.f + rng.next() * 90.f;
+        while (end + 1 < line.size() && length < want)
+        {
+            length += line[end].distance(line[end + 1]);
+            ++end;
+        }
+        const std::span<const Vec2> piece{line.data() + start, end - start + 1};
+        sketchPass(d, piece, rng, thickness, c, 1.5f, 7.f, Vec2(rng.range(1.5f), rng.range(1.5f)));
+        if (rng.next() < 0.6f)  // second, lighter stroke over some of the pieces
+            sketchPass(d, piece, rng, thickness * 0.8f, Color(c.r, c.g, c.b, c.a * 0.5f), 2.5f, 5.f,
+                       Vec2(rng.range(3.f), rng.range(3.f)));
+        start = end > start + 2 ? end - 2 : end;  // pieces overlap by a few points
+    }
+}
+
+void drawUnisex(DrawNode* d)
+{
+    SketchRng rng{0x2545f491u};
+    const Color c(0.75f, 0.75f, 1.f, 0.95f);  // same bluish pencil as the traced figure
+    const float thickness = 3.4f;
+
+    const auto right = smooth(kUnisexHalf, 6);
+    std::vector<Vec2> half, mirrored;
+    for (const auto& v : right)
+    {
+        half.push_back(toNode(v));
+        mirrored.push_back(toNode(Vec2(kMirrorX - v.x, v.y)));
+    }
+    sketchLong(d, half, rng, c, thickness);
+    sketchLong(d, mirrored, rng, c, thickness);
+
+    // head: a slightly open oval, drawn twice
+    for (int k = 0; k < 2; ++k)
+    {
+        std::vector<Vec2> oval;
+        const float a0 = rng.next() * 6.2832f, span = 6.2832f * (k == 0 ? 1.06f : 0.7f);
+        for (int i = 0; i <= 40; ++i)
+        {
+            const float a = a0 + span * i / 40.f;
+            oval.push_back(toNode(kHeadCenter + Vec2(std::cos(a) * kHeadRx, std::sin(a) * kHeadRy)));
+        }
+        sketchPass(d, oval, rng, k == 0 ? thickness : thickness * 0.8f, Color(c.r, c.g, c.b, k == 0 ? c.a : c.a * 0.5f),
+                   1.5f, 0.f, Vec2(rng.range(2.f), rng.range(2.f)));
+    }
+}
 }  // namespace
 
 namespace bodyshape
@@ -319,10 +416,12 @@ void draw(DrawNode* d, [[maybe_unused]] bool background)  // white background is
         return;
 //    if (background)
 //        d->drawSolidRect(Vec2::zero, Vec2(kBodyWidth, kBodyHeight), Color(1.f, 1.f, 1.f, 1.f));
-    if (kSketchStyle)
-        drawSketch(d);
-    else
-        drawClean(d);
+    switch (kBodyStyle)
+    {
+    case BodyStyle::Clean: drawClean(d); break;
+    case BodyStyle::Sketch: drawSketch(d); break;
+    case BodyStyle::Unisex: drawUnisex(d); break;
+    }
 }
 
 DrawNode* create(bool background)
