@@ -692,10 +692,10 @@ void display_tile_animation(int tile, int type, int x, int y, int display_number
     if (display_number == 1)
         draw_text_centered_number(x * 32, y * 32, str(number));
     P().flip();
-    P().delayMs(250);
+    P().delayMs(turn_delay(250));
     draw_game_scene();
     P().flip();
-    P().delayMs(250);
+    P().delayMs(turn_delay(250));
 }
 
 void display_tile_flood_animation(int tile)

@@ -265,7 +265,10 @@ void monster_attacks_character(int x, int y);
 int random_monster_type(int max_level = 99999);
 int place_random_monster(map_struct& m, int max_level = 99999);
 int spawn_random_monster(map_struct& m);
-void move_all_monster();
+void move_all_monster();  // all monsters move at once, their slide animations run together
+// 1 while a turn ended with the E key is processed: monster moves / attacks / effects are shown faster
+extern int fast_turn;
+int turn_delay(int ms);  // ms, or a quarter of it in a fast turn
 // monster editor models: registers every monsters/*.xml of the resource store as monster type (called by
 // load_monster_db) / one model (editor after saving); returns the monster type id or 0
 void load_custom_monsters();

@@ -530,6 +530,7 @@ void game_main()
             if (pushed(pb::letterKey('E')) && game_paused == 0 && key_lock == 0)
             {
                 turn_ends = 1;
+                fast_turn = 1;  // E = just wait: show the monsters' turn quickly
                 update_screen = 1;
                 key_lock = 1;
             }
@@ -639,6 +640,7 @@ void game_main()
                     if (ability_db[i].restore_at_end_of_turn == 1)
                         restore_attribute(i);
                 turn_ends = 0;
+                fast_turn = 0;
                 update_screen = 1;
             }
 

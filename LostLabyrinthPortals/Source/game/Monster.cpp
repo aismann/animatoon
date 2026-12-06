@@ -384,11 +384,11 @@ void monster_attacks_character(int x, int y)
         draw_text_centered_number(6 * 32, 6 * 32, str(damage));
     }
     P().flip();
-    P().delayMs(250);
+    P().delayMs(turn_delay(250));
     att->y_offset = 0;
     draw_game_scene();
     P().flip();
-    P().delayMs(250);
+    P().delayMs(turn_delay(250));
 }
 
 int random_monster_type(int max_level)
@@ -645,11 +645,92 @@ bool ai_step(monster_struct& mo, int& dx, int& dy, bool& away)
 }
 }  // namespace
 
+namespace
+{
+// a monster that moves this turn: its steps are animated together with all other monsters (see move_all_monster)
+struct MonsterMove
+{
+    monster_struct* mo = nullptr;
+    int start_x = 0, start_y = 0;
+    std::vector<std::pair<int, int>> steps;
+};
+
+bool monster_on_screen(int x, int y)
+{
+    return x >= current_character.xpos - 7 && x <= current_character.xpos + 7 && y >= current_character.ypos - 7 &&
+           y <= current_character.ypos + 7;
+}
+
+// slides every moving monster one step at a time, all at once: step k of all monsters, then step k + 1 ...
+void animate_monster_moves(std::vector<MonsterMove>& moves)
+{
+    size_t max_steps = 0;
+    for (auto& m : moves)
+        max_steps = std::max(max_steps, m.steps.size());
+    // pixels per frame: 4 normally (8 frames per field), 8 when the turn was ended with E (4 frames)
+    const int px_step = fast_turn ? 8 : 4;
+    for (size_t k = 0; k < max_steps; ++k)
+    {
+        bool any = false;
+        for (auto& m : moves)
+        {
+            if (k >= m.steps.size())
+                continue;
+            int x = m.start_x, y = m.start_y;
+            for (size_t j = 0; j < k; ++j)
+                x += m.steps[j].first, y += m.steps[j].second;
+            if (!monster_on_screen(x, y) && !monster_on_screen(m.mo->xpos, m.mo->ypos))
+                continue;
+            any = true;
+            m.mo->facing = facing_towards(m.steps[k].first, m.steps[k].second, m.mo->facing);
+            set_monster_pose(*m.mo, pb::CREATURE_RUN);
+        }
+        if (!any)
+            continue;
+        for (int i = px_step; i <= 32; i += px_step)
+        {
+            for (auto& m : moves)
+            {
+                int x = m.start_x, y = m.start_y;
+                const size_t n = std::min(k, m.steps.size());
+                for (size_t j = 0; j < n; ++j)
+                    x += m.steps[j].first, y += m.steps[j].second;
+                int ox = (x - m.mo->xpos) * 32, oy = (y - m.mo->ypos) * 32;  // drawn relative to the final field
+                if (k < m.steps.size())
+                    ox += i * m.steps[k].first, oy += i * m.steps[k].second;
+                m.mo->x_offset = ox, m.mo->y_offset = oy;
+            }
+            draw_game_scene();
+            P().flip();
+        }
+        if (const int pause = turn_delay(80); pause > 0)
+            P().delayMs(pause);
+    }
+    for (auto& m : moves)
+    {
+        m.mo->x_offset = m.mo->y_offset = 0;
+        if (m.mo->pose == pb::CREATURE_RUN)
+            set_monster_pose(*m.mo, pb::CREATURE_IDLE);
+    }
+}
+}  // namespace
+
+int fast_turn = 0;
+
+int turn_delay(int ms)
+{
+    return fast_turn ? ms / 4 : ms;
+}
+
 void move_all_monster()
 {
     int char_x = current_character.xpos, char_y = current_character.ypos;
+    // every monster decides and moves at once (later monsters see the new fields), the slide animation of all
+    // monsters runs afterwards together instead of one monster after the other
+    std::vector<MonsterMove> moves;
     for (monster_struct& mo : monster)
     {
+        MonsterMove mv{.mo = &mo, .start_x = mo.xpos, .start_y = mo.ypos, .steps = {}};
         int monster_type = mo.type;
         int speed = monster_type_db[monster_type].speed;
         if (compare_string_lists(mo.effect, "slowed"))
@@ -746,30 +827,16 @@ void move_all_monster()
             }
             if (speed > 0 && (dx != 0 || dy != 0))
             {
-                if (mo.xpos >= current_character.xpos - 7 && mo.xpos <= current_character.xpos + 7 &&
-                    mo.ypos >= current_character.ypos - 7 && mo.ypos <= current_character.ypos + 7)
-                {
-                    mo.facing = facing_towards(dx, dy, mo.facing);
-                    set_monster_pose(mo, pb::CREATURE_RUN);
-                    for (int i = 2; i <= 32; i += 2)
-                    {
-                        mo.x_offset = i * dx;
-                        mo.y_offset = i * dy;
-                        draw_game_scene();
-                        P().flip();
-                    }
-                    P().delayMs(250);
-                }
-                mo.x_offset = 0;
-                mo.y_offset = 0;
-                if (mo.pose == pb::CREATURE_RUN)
-                    set_monster_pose(mo, pb::CREATURE_IDLE);
+                mv.steps.emplace_back(dx, dy);
                 mo.xpos += dx;
                 mo.ypos += dy;
             }
             --speed;
         }
+        if (!mv.steps.empty())
+            moves.push_back(std::move(mv));
     }
+    animate_monster_moves(moves);
 }
 
 // ================================================================ monster editor models
