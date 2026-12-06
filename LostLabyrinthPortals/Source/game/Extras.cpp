@@ -2,6 +2,7 @@
 // visible monsters (stops auto-walk / held E), equipped items on the character screen.
 #include <algorithm>
 #include <deque>
+#include <initializer_list>
 #include <queue>
 
 #include "game/Game.h"
@@ -11,6 +12,7 @@ namespace ll
 using pb::str;
 
 int damage_taken_counter = 0;
+constexpr float BODY_IMAGE_W = 379.f, BODY_IMAGE_H = 811.f;  // Body.png, the body outline is traced from it
 
 // ================================================================ message log
 namespace
@@ -259,49 +261,49 @@ std::vector<std::pair<int, int>> find_walk_path(int tx, int ty)
 
 // ================================================================ equipment on the body (character screen)
 // The body outline is drawn at bx, by with size bw x bh (front view: the character's right hand is on the
-// left of the picture). Equipped items are shown in boxes beside it with a line to their place on the body.
+// left of the picture). Every body place gets a box beside the body with a line to its spot; equipped items
+// are shown in their box, empty places keep the name of the place.
+// Item classes (items.xml class="..."): head "Helmet"/"Head", neck "Amulet"/"Necklace"/"Neck", chest "Armor",
+// feet "Boots"/"Shoes"/"Feet", hands "One-handed weapon"/"Two-handed weapon"/"Staff"/"Shield", "Belt", "Ring",
+// "Light source".
 void draw_equipment_on_body(float bx, float by, float bw, float bh)
 {
     auto& p = P();
+    enum
+    {
+        S_HEAD,
+        S_NECK,
+        S_RIGHT_HAND,
+        S_RING1,
+        S_FEET,
+        S_CHEST,
+        S_BELT,
+        S_LEFT_HAND,
+        S_RING2,
+        S_LIGHT,
+        S_COUNT
+    };
     struct Slot
     {
         const char* en;
         const char* de;
-        float px, py;  // place on the body, as fraction of the body picture (379 x 811 Body.png)
-        bool left;     // box left (true) or right of the body
-        float box_y;   // top of the box (screen)
-        int item = 0;  // item type shown (0 = empty)
+        float px, py;  // spot on the body, in pixels of the 379 x 811 Body.png (spread a little so the lines don't overlap)
+        bool left;     // box in the left column (character's right side) or right column
+        int row;       // row in its column
+        int item;      // item type shown (0 = empty)
     };
-    // points measured on Body.png: hands at y 430, chest 230, waist 380, head 60
-    Slot slots[] = {
-        {"Weapon", "Waffe", 30 / 379.f, 430 / 811.f, true, 0, 0},
-        {"Ring", "Ring", 22 / 379.f, 455 / 811.f, true, 0, 0},
-        {"Belt", "Gürtel", 190 / 379.f, 380 / 811.f, true, 0, 0},
-        {"Shield", "Schild", 350 / 379.f, 430 / 811.f, false, 0, 0},
-        {"Ring", "Ring", 357 / 379.f, 455 / 811.f, false, 0, 0},
-        {"Armor", "Rüstung", 190 / 379.f, 230 / 811.f, false, 0, 0},
-        {"Light", "Licht", 330 / 379.f, 330 / 811.f, false, 0, 0},
+    Slot slots[S_COUNT] = {
+        {"Head", "Kopf", 190, 55, true, 0, 0},
+        {"Neck", "Hals", 200, 125, true, 1, 0},
+        {"Right hand", "Rechte Hand", 30, 430, true, 2, 0},
+        {"Ring", "Ring", 22, 458, true, 3, 0},
+        {"Feet", "Füße", 145, 785, true, 4, 0},
+        {"Chest", "Brust", 230, 230, false, 0, 0},
+        {"Belt", "Gürtel", 250, 375, false, 1, 0},
+        {"Left hand", "Linke Hand", 350, 430, false, 2, 0},
+        {"Ring", "Ring", 357, 458, false, 3, 0},
+        {"Light", "Licht", 320, 300, false, 4, 0},
     };
-    enum
-    {
-        S_WEAPON,
-        S_RING1,
-        S_BELT,
-        S_SHIELD,
-        S_RING2,
-        S_ARMOR,
-        S_LIGHT,
-        S_COUNT
-    };
-    // boxes 34 px high, one column on each side
-    const float box = 34.f;
-    slots[S_BELT].box_y   = by + 8;
-    slots[S_WEAPON].box_y = by + 8 + 1 * (box + 18);
-    slots[S_RING1].box_y  = by + 8 + 2 * (box + 18);
-    slots[S_ARMOR].box_y  = by + 8;
-    slots[S_LIGHT].box_y  = by + 8 + 1 * (box + 18);
-    slots[S_SHIELD].box_y = by + 8 + 2 * (box + 18);
-    slots[S_RING2].box_y  = by + 8 + 3 * (box + 18);
 
     bool two_handed = false;
     for (const auto& it : inventory)
@@ -310,61 +312,73 @@ void draw_equipment_on_body(float bx, float by, float bw, float bh)
             continue;
         const std::string& c = item_db[it.type].class_;
         auto put = [&](int s) {
-            if (slots[s].item == 0)
-            {
-                slots[s].item = it.type;
-                return true;
-            }
-            return false;
+            if (slots[s].item != 0)
+                return false;
+            slots[s].item = it.type;
+            return true;
         };
-        if (c == "One-handed weapon" || c == "Staff")
-            put(S_WEAPON) || put(S_SHIELD);  // a second one-handed weapon goes into the other hand
-        else if (c == "Two-handed weapon")
+        auto is = [&](std::initializer_list<const char*> names) {
+            return std::ranges::any_of(names, [&](const char* n) { return c == n; });
+        };
+        if (is({"One-handed weapon", "Staff"}))
+            put(S_RIGHT_HAND) || put(S_LEFT_HAND);  // the second one-handed weapon goes into the left hand
+        else if (is({"Two-handed weapon"}))
         {
-            put(S_WEAPON);
+            put(S_RIGHT_HAND);
             two_handed = true;
         }
-        else if (c == "Shield")
-            put(S_SHIELD);
-        else if (c == "Ring")
+        else if (is({"Shield"}))
+            put(S_LEFT_HAND);
+        else if (is({"Ring"}))
             put(S_RING1) || put(S_RING2);
-        else if (c == "Belt")
+        else if (is({"Belt"}))
             put(S_BELT);
-        else if (c == "Armor")
-            put(S_ARMOR);
-        else if (c == "Light source")
+        else if (is({"Armor", "Chest"}))
+            put(S_CHEST);
+        else if (is({"Helmet", "Head"}))
+            put(S_HEAD);
+        else if (is({"Amulet", "Necklace", "Neck"}))
+            put(S_NECK);
+        else if (is({"Boots", "Shoes", "Feet"}))
+            put(S_FEET);
+        else if (is({"Light source"}))
             put(S_LIGHT);
     }
+    // a two-handed weapon fills both hands: the left hand shows it too (greyed)
+    const int left_hand_two = two_handed && slots[S_LEFT_HAND].item == 0 ? slots[S_RIGHT_HAND].item : 0;
 
-    const uint32_t frame = rgb(255, 100, 0), line_c = rgb(160, 90, 30);
+    const float box = 34.f, step = 52.f;  // box + label line + gap
+    const float top = by - 44.f;          // 5 rows from y 56 to about 300 (body: 100 .. 303)
+    const uint32_t frame = rgb(255, 100, 0), line_c = rgb(110, 70, 30);
     p.setFont(pb::FONT_SMALL);
     for (int s = 0; s < S_COUNT; ++s)
     {
-        Slot& sl          = slots[s];
-        const bool filled = sl.item != 0;
-        if (s == S_SHIELD && !filled && two_handed)
-            continue;  // both hands hold the two-handed weapon
-        const float tx = bx + sl.px * bw, ty = by + sl.py * bh;  // point on the body
-        const float x  = sl.left ? bx - 46.f : bx + bw + 16.f;   // box
-        const float y  = sl.box_y;
-        // connector: horizontal from the box to above/below the point, then vertical to it
+        const Slot& sl    = slots[s];
+        const int shown   = s == S_LEFT_HAND && left_hand_two ? left_hand_two : sl.item;
+        const bool filled = shown != 0;
+        const float tx = bx + sl.px / BODY_IMAGE_W * bw, ty = by + sl.py / BODY_IMAGE_H * bh;  // spot on the body
+        const float x  = sl.left ? bx - 46.f : bx + bw + 16.f;
+        const float y  = top + sl.row * step;
+        // connector: horizontal from the box towards the spot, then vertical to it
         const float ex = sl.left ? x + box : x;
         const float my = y + box / 2;
-        p.box(std::min(ex, tx), my, std::abs(tx - ex) + 1, 1, filled ? frame : line_c);
-        p.box(tx, std::min(my, ty), 1, std::abs(ty - my) + 1, filled ? frame : line_c);
-        p.box(tx - 1.5f, ty - 1.5f, 4, 4, filled ? frame : line_c);
-        // box
-        p.box(x, y, box, box, filled ? frame : line_c);
+        const uint32_t lc = filled ? frame : line_c;
+        p.box(std::min(ex, tx), my, std::abs(tx - ex) + 1, 1, lc);
+        p.box(tx, std::min(my, ty), 1, std::abs(ty - my) + 1, lc);
+        p.box(tx - 1.5f, ty - 1.5f, 4, 4, lc);
+        // box with the item
+        p.box(x, y, box, box, lc);
         p.box(x + 1, y + 1, box - 2, box - 2, rgb(0, 0, 1));
         if (filled)
         {
-            const auto& db = item_db[sl.item];
-            draw_sheet_tile(SPRITE_ITEMS, db.tile_equipped > 0 ? db.tile_equipped : db.tile, x + 1, y + 1);
+            const auto& db = item_db[shown];
+            const int tile = db.tile_equipped > 0 ? db.tile_equipped : db.tile;
+            draw_sheet_tile(SPRITE_ITEMS, tile, x + 1, y + 1, true, shown == left_hand_two && s == S_LEFT_HAND ? 110 : 255);
         }
-        const std::string label = filled ? item_db[sl.item].name : tr(sl.en, sl.de);
-        // left column: the label must not run into the ability list, right column: up to the screen edge
-        const std::string text = shorten_text(label, sl.left ? 56 : 100);
-        p.text(x, y + box + 1, text, filled ? rgb(255, 200, 125) : rgb(120, 120, 120));
+        // label: item name, or the body place when empty (left column must not run into the ability list)
+        const std::string label = filled ? item_db[shown].name : tr(sl.en, sl.de);
+        p.text(x, y + box + 1, shorten_text(label, sl.left ? 56 : 100),
+               filled ? rgb(255, 200, 125) : rgb(120, 120, 120));
     }
     p.setFont(pb::FONT_DEFAULT);
 }
