@@ -455,7 +455,7 @@ void draw_body_condition(float x, float y)
     }
 
     // active conditions under the bars
-    const float ry = by;
+    float ry = by;
     std::string label = tr("Condition:", "Zustand:");
     p.text(x, ry + 3, label, grey);
     float cx = x + p.textWidth(label) + 8;
@@ -475,10 +475,15 @@ void draw_body_condition(float x, float y)
             text.resize(semi);
         text += " (" + str(cur) + ")";
         const float w = 22 + p.textWidth(text) + 12;
-        if (cx + w > 616)
+        if (cx + w > 616 && any)  // next line under the first one, at most one extra line
         {
-            p.text(cx, ry + 3, "...", grey);
-            break;
+            if (ry + rowH > y + 3 * rowH)
+            {
+                p.text(cx, ry + 3, "...", grey);
+                break;
+            }
+            ry += rowH;
+            cx = x + p.textWidth(label) + 8;
         }
         small_ability_icon(ab.tile, cx, ry);
         p.text(cx + 22, ry + 3, text, status_color(i, cur, ab.color));
