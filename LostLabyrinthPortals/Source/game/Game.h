@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "BuildConfig.h"  // BUILD_GAME / BUILD_MAPEDITOR / BUILD_MONSTEREDITOR
 #include "game/Types.h"
 #include "pb/MonsterModel.h"
 

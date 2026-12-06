@@ -33,6 +33,7 @@ include(AXGameEngineSetup)
 # sprites, used through Source/ShapeSpriteCache); like MobileController it is copied so the branch builds on its own.
 # Source/SpriteEx.h/.cpp: ax::SpriteEx = ax::Sprite whose textures are upscaled with xBRZ before they go into the
 # TextureCache. Source/xbrz/ is a copy of D:/_git/_myAmolHubs/externals/xBRZ/src (xBRZ 1.9, GPL-3.0).
+# Source/BuildConfig.h: #define BUILD_GAME / BUILD_MAPEDITOR / BUILD_MONSTEREDITOR choose what goes into the program.
 # New .cpp files are picked up by the GLOB below: re-run CMake (configure) after adding one.
 file(GLOB_RECURSE GAME_HEADER
   Source/*.h Source/*.hpp

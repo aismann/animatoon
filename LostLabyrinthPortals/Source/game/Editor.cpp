@@ -27,6 +27,12 @@ std::string editor_test_map;
 int editor_test_x = 0, editor_test_y = 0;
 int editor_active = 0;
 
+#ifdef BUILD_EDITOR_DIALOGS  // BuildConfig.h: map editor and/or monster editor
+#if !defined(BUILD_MAPEDITOR) && (defined(__clang__) || defined(__GNUC__))
+// only the monster editor is built: it uses the dialogs below, the map editor's helpers / state stay unused
+#    pragma GCC diagnostic ignored "-Wunused-function"
+#    pragma GCC diagnostic ignored "-Wunused-variable"
+#endif
 namespace
 {
 // ================================================================ small helpers
@@ -808,6 +814,7 @@ int choose(const std::string& title, const std::vector<std::string>& entries)
     return result;
 }
 
+#ifdef BUILD_MAPEDITOR
 // ================================================================ load / save
 void load_preferences_editor(std::string& last)
 {
@@ -1875,7 +1882,11 @@ void draw_editor(int hx, int hy, int pal_hover)
     // ---- right panel
     button(B_LOAD.x, B_LOAD.y, B_LOAD.w, B_LOAD.h, T("Load", "Laden"));
     button(B_SAVE.x, B_SAVE.y, B_SAVE.w, B_SAVE.h, T("Save", "Speich."), false);
+#ifdef BUILD_GAME
     button(B_TEST.x, B_TEST.y, B_TEST.w, B_TEST.h, "Test");
+#else
+    button(B_TEST.x, B_TEST.y, B_TEST.w, B_TEST.h, "Test", false, false);  // no game built (BuildConfig.h)
+#endif
     button(B_EXIT.x, B_EXIT.y, B_EXIT.w, B_EXIT.h, T("Back", "Zurück"));
     p.setFont(pb::FONT_VERDANA_BOLD);
     p.text(PX, 30, shorten_text(g_map.name, 216), kText);
@@ -2046,6 +2057,11 @@ void wait_keys_released()
 
 bool prepare_test()
 {
+#ifndef BUILD_GAME
+    status(T("Test games need the game (BUILD_GAME in BuildConfig.h)",
+             "Test-Spiele brauchen das Spiel (BUILD_GAME in BuildConfig.h)"));
+    return false;
+#endif
     int x = g_cx, y = g_cy;
     free_start(x, y);
     save_work_copy();
@@ -2057,6 +2073,7 @@ bool prepare_test()
     save_map(g_map, save_path(editor_test_map));  // the test game plays the current state, saved or not
     return true;
 }
+#endif  // BUILD_MAPEDITOR
 }  // namespace
 
 // ================================================================ public
@@ -2080,6 +2097,7 @@ void editor_button(int x, int y, int w, int h, const std::string& label, bool ac
     button(x, y, w, h, label, active, enabled);
 }
 
+#ifdef BUILD_MAPEDITOR
 void editor_apply_overrides()
 {
     namespace fs = std::filesystem;
@@ -2410,5 +2428,8 @@ bool level_editor(bool resume)
         p.flip();
     }
 }
+
+#endif  // BUILD_MAPEDITOR
+#endif  // BUILD_EDITOR_DIALOGS
 
 }  // namespace ll

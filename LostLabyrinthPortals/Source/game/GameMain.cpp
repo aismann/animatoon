@@ -26,6 +26,7 @@ static void init_resources()
 // character; picking one returns its pb key, which the main loop treats like a pressed key.
 // Mouse: hover + click. Touch: tap. Keyboard: Left/Right/Up/Down select, Return picks,
 // Esc/Tab closes, or press the key letter directly. A click/tap outside the ring closes it.
+#ifdef BUILD_GAME  // circle menu and pause screen of the game (BuildConfig.h)
 namespace
 {
 struct RadialEntry
@@ -206,13 +207,29 @@ static void leave_to_menu_screen()
     P().flip();
 }
 
+#endif  // BUILD_GAME
+
 void game_main()
 {
-    auto& p = P();
     pb::makeDirs(P().writeRoot() + "/savegame");
     pb::makeDirs(P().writeRoot() + "/config");
     init_resources();
+#ifdef BUILD_MAPEDITOR
     editor_apply_overrides();
+#endif
+#ifndef BUILD_GAME
+    // only editors built: the main menu (settings, editors, help, credits) is the whole program
+    try
+    {
+        while (program_ends == 0)
+            main_menu();
+    }
+    catch (const pb::QuitException&)
+    {
+    }
+    P().requestQuit();
+#else
+    auto& p                 = P();
     int editor_test_running = 0;  // a test game started from the level editor is running
 
     if (pb::fileSize(save_path("character.xml")) > 0)
@@ -257,17 +274,23 @@ void game_main()
                     // test game over (ESC or death): back into the level editor, the real savegame is used again
                     editor_test_running = 0;
                     set_save_dir("savegame");
+#ifdef BUILD_MAPEDITOR
                     choice = level_editor(true) ? EDITOR_TEST_CHOICE : main_menu();
+#else
+                    choice = main_menu();
+#endif
                 }
                 else
                     choice = main_menu();
                 if (choice == EDITOR_TEST_CHOICE)
                 {
+#ifdef BUILD_MAPEDITOR
                     if (program_ends == 0)
                     {
                         start_editor_test_game();
                         editor_test_running = 1;
                     }
+#endif
                 }
                 else if (choice == message_list[MESSAGE_MENU_SPLASH_NEW_GAME])
                 {
@@ -675,6 +698,7 @@ void game_main()
         }
     }
     P().requestQuit();
+#endif  // BUILD_GAME
 }
 
 }  // namespace ll

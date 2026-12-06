@@ -21,6 +21,8 @@
 #include <memory>
 
 #include "game/Game.h"
+
+#ifdef BUILD_MONSTEREDITOR  // BuildConfig.h
 #include "pb/MonsterBuild.h"
 #include "pb/MonsterModel.h"
 
@@ -1388,3 +1390,5 @@ void monster_editor()
 }
 
 }  // namespace ll
+
+#endif  // BUILD_MONSTEREDITOR

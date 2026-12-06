@@ -1192,12 +1192,18 @@ static std::string main_menu_once(int& remembered_entry)
     auto& p = P();
     static menu_struct menu;
     reset_menu(menu);
+#ifdef BUILD_GAME
     if (pb::fileSize(save_path("character.xml")) > 0)
         add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_CONTINUE_GAME]);
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_NEW_GAME]);
+#endif
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_SETTINGS]);
+#ifdef BUILD_MAPEDITOR
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_EDITOR]);
+#endif
+#ifdef BUILD_MONSTEREDITOR
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_MONSTER_EDITOR]);
+#endif
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_HELP]);
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_CREDITS]);
     add_menu_entry(menu, message_list[MESSAGE_MENU_SPLASH_EXIT]);
@@ -1288,13 +1294,17 @@ std::string main_menu()
             return chosen;
         if (chosen == message_list[MESSAGE_MENU_SPLASH_SETTINGS])
             settings_screen();
+#ifdef BUILD_MAPEDITOR
         else if (chosen == message_list[MESSAGE_MENU_SPLASH_EDITOR])
         {
             if (level_editor(false))
                 return EDITOR_TEST_CHOICE;
         }
+#endif
+#ifdef BUILD_MONSTEREDITOR
         else if (chosen == message_list[MESSAGE_MENU_SPLASH_MONSTER_EDITOR])
             monster_editor();
+#endif
         else if (chosen == message_list[MESSAGE_MENU_SPLASH_HELP])
             text_screen(MESSAGE_HELP_TITLE, MESSAGE_HELP_TEXT);
         else if (chosen == message_list[MESSAGE_MENU_SPLASH_CREDITS])
