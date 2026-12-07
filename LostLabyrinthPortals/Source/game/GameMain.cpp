@@ -173,7 +173,10 @@ static int radial_menu()
 
         // ---- draw
         draw_game_scene();
-        p.box(0, 0, 13 * 32, 13 * 32, rgb(0, 0, 1), 120);  // dim the map
+        {
+            map_zoom_scope zoomed;  // with the map: the player (map, drawn next) stays above it
+            p.box(-2000, -2000, 13 * 32 + 4000, 13 * 32 + 4000, rgb(0, 0, 1), 120);  // dim the map
+        }
         draw_character();
     //    ring_circle(kRadialCx, kRadialCy, kRadialRing, rgb(255, 100, 0));
         p.setFont(pb::FONT_VERDANA_BOLD);
@@ -393,7 +396,10 @@ void game_main()
                 const int mx = p.mouseX(), my = p.mouseY();
                 if (mx >= 0 && mx < 13 * 32 && my >= 0 && my < 13 * 32)
                 {
-                    const int tx = current_character.xpos + mx / 32 - 6, ty = current_character.ypos + my / 32 - 6;
+                    int vx, vy;  // the map is drawn zoomed
+                    map_view_point(mx, my, vx, vy);
+                    const int tx = current_character.xpos + map_view_field(vx) - 6,
+                              ty = current_character.ypos + map_view_field(vy) - 6;
                     if (std::abs(tx - current_character.xpos) + std::abs(ty - current_character.ypos) > 1)
                     {
                         walk_path = find_walk_path(tx, ty);
@@ -417,7 +423,8 @@ void game_main()
                 if (mx >= 0 && mx < 13 * 32 && my >= 0 && my < 13 * 32)
                 {
                     int ox = mx - (6 * 32 + 16), oy = my - (6 * 32 + 16);
-                    if (std::abs(ox) > 16 || std::abs(oy) > 16)  // the character itself opens the circle menu (below)
+                    const int half = (int)(16 * p.mapZoom());  // the character's field, zoomed
+                    if (std::abs(ox) > half || std::abs(oy) > half)  // the character itself opens the circle menu (below)
                     {
                         int ddx = 0, ddy = 0, facing;
                         if (std::abs(ox) >= std::abs(oy))
@@ -481,7 +488,8 @@ void game_main()
 
             // ---- click/tap on the character (or Tab): circle menu with the action keys.
             // Also works while paused, so "OK" is reachable without a keyboard.
-            if (clicked && std::abs(p.mouseX() - (6 * 32 + 16)) <= 16 && std::abs(p.mouseY() - (6 * 32 + 16)) <= 16)
+            if (const int half = (int)(16 * p.mapZoom());
+                clicked && std::abs(p.mouseX() - (6 * 32 + 16)) <= half && std::abs(p.mouseY() - (6 * 32 + 16)) <= half)
             {
                 mouse_walk    = 0;
                 radial_key    = radial_menu();

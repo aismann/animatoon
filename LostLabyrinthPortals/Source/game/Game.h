@@ -88,6 +88,19 @@ void draw_map_tile(const map_struct& map, int tile, float x, float y, bool trans
 void draw_frame_main_screen();
 void draw_map_screen(map_struct& map, int x_offset = 0, int y_offset = 0, int fade = 0);
 void draw_character(int y_offset = 0);
+// ---- map zoom (mouse wheel / pinch on the map screen, see pb::Platform::mapZoom)
+// everything drawn in map coordinates (tiles, monsters, player, effects, cursor) goes inside a map_zoom_scope
+struct map_zoom_scope
+{
+    map_zoom_scope();
+    ~map_zoom_scope();
+    map_zoom_scope(const map_zoom_scope&)            = delete;
+    map_zoom_scope& operator=(const map_zoom_scope&) = delete;
+};
+// screen point (mouse) -> point of the unzoomed 416 x 416 map view
+void map_view_point(int sx, int sy, int& mx, int& my);
+int map_view_field(int v);  // map view point -> field 0..12 (6 = player), also outside when zoomed out
+int map_view_tiles();       // fields drawn on each side of the player (6 unzoomed, more when zoomed out)
 void current_character_change_frame();
 void character_attack_animation();  // 3D player: show the sword strike (preferences.models_3d)
 void draw_right_panel();

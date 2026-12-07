@@ -108,6 +108,16 @@ private:
     ax::Node* _padLabels   = nullptr;
     bool _padDir[4]        = {false, false, false, false};  // Up, Down, Left, Right as last sent
     std::unordered_set<intptr_t> _gamePointers;            // pointers whose down went to the game
+    std::unordered_map<intptr_t, ax::Vec2> _pointerPos;     // their last position (pinch)
+    float _pinchDist = 0.f;                                 // distance of the two pinch fingers, 0 = start again
+    void pinchMoved();
+    // map zoom (pb::Cmd::MapZoom groups): map commands get z below kUiZBand, the rest above it
+    static constexpr int kUiZBand = 1 << 20;
+    bool _inMap = false, _mapZoomUsed = false;
+    float _mapZoomNow = 1.f;
+    ax::DrawNode* _mapMask = nullptr;
+    int nextZ();
+    const pb::Cmd& zoomCmd(const pb::Cmd& c, pb::Cmd& out) const;
     // keyboard feedback: keys held on the physical keyboard light up the matching controller button
     struct KeyMark
     {

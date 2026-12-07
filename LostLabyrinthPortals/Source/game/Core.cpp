@@ -180,6 +180,11 @@ void load_preferences()
         preferences.draw_mode = mode;
         save_preferences();
     });
+    // the mouse wheel / pinch zoomed the map view
+    P().setMapZoomSaveHook([](float zoom) {
+        preferences.map_zoom = zoom;
+        save_preferences();
+    });
     XmlDoc d;
     // user preferences live in the writable dir, defaults ship with the game
     std::string path = P().writeRoot() + "/config/preferences.xml";
@@ -188,6 +193,7 @@ void load_preferences()
     P().setControllerVisible(preferences.touch_controller != 0);
     P().setDrawMode(preferences.draw_mode);
     P().setSpriteFilter(preferences.sprite_filter);
+    P().setMapZoom(preferences.map_zoom);
     if (!d.load(path))
         return;
     for (auto& a : d.root->attrs)
@@ -216,10 +222,14 @@ void load_preferences()
             preferences.sprite_filter = pb::spriteFilterFromName(a.second);
         else if (a.first == "models_3d")
             preferences.models_3d = a.second != "no";
+        else if (a.first == "map_zoom")
+            preferences.map_zoom = (float)val(a.second) / 100.f;  // percent
         else if (a.first == "save_slot")
             preferences.save_slot = std::clamp((int)val(a.second), 1, MAX_SAVE_SLOTS);
     }
     set_save_dir(save_slot_dir(preferences.save_slot));
+    P().setMapZoom(preferences.map_zoom);
+    preferences.map_zoom = P().mapZoom();
     P().setControllerVisible(preferences.touch_controller != 0);
     P().setDrawMode(preferences.draw_mode);
     P().setSpriteFilter(preferences.sprite_filter);
@@ -243,6 +253,7 @@ void save_preferences()
     d.root->set("draw_mode", std::string(pb::drawModeName(preferences.draw_mode)));
     d.root->set("sprite_filter", std::string(pb::spriteFilterName(preferences.sprite_filter)));
     d.root->set("models_3d", preferences.models_3d ? "yes" : "no");
+    d.root->set("map_zoom", str((long long)(preferences.map_zoom * 100.f + 0.5f)));
     d.root->set("save_slot", str(preferences.save_slot));
     d.save(P().writeRoot() + "/config/preferences.xml");
 }

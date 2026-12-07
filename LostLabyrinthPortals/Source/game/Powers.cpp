@@ -314,6 +314,7 @@ static int power_success_chance(int id)
 static void draw_hit_scene(int x1, int y1, int damage)
 {
     draw_game_scene();
+    map_zoom_scope zoomed;
     P().blitFull(sheets[SPRITE_BLOOD], (float)x1, (float)y1);
     draw_text_centered_number(x1, y1, str(damage));
 }

@@ -62,7 +62,27 @@ std::array<int, 4> g_scroll{};
 int g_pose = 0;
 bool g_play = true;
 float g_time = 0;
-int g_facing = 2;  // looks at the viewer
+// view of the preview: turned with the mouse / a finger (drag), zoomed with the wheel / two fingers (pinch)
+constexpr float kHalfPi = 1.5707963f;
+constexpr float kDefaultYaw = 2.f * kHalfPi, kDefaultPitch = 0.62f;  // looks at the viewer, camera like the game
+float g_yaw   = kDefaultYaw;    // turn around the up axis (radians, facing f = f * 90 degrees)
+float g_pitch = kDefaultPitch;  // camera tilt: 0 = straight from above, about 1.5 = from the side
+float g_zoom  = 1.f;
+struct Drag
+{
+    bool on = false, moved = false;
+    int x = 0, y = 0;
+    float yaw = 0, pitch = 0;
+} g_drag;
+void quarterTurn()
+{
+    g_yaw = (std::round(g_yaw / kHalfPi) + 1.f) * kHalfPi;
+    if (g_yaw > 7.f * kHalfPi)
+        g_yaw -= 8.f * kHalfPi;  // keep it small; 8 quarters = two full turns
+}
+// facing nearest to the view (for moving with the arrow keys)
+int viewFacing() { return (int)std::lround(g_yaw / kHalfPi) & 3; }
+constexpr float kZoomMin = 0.5f, kZoomMax = 3.f;
 int g_part = 1, g_solid = -1, g_track = -1;
 std::string g_status;
 uint32_t g_statusTime = 0;
@@ -383,19 +403,19 @@ void openMesh()
 }
 
 // ================================================================ preview projection (rest pose, like Soft3D.h)
-constexpr float kPitch = 0.62f, kCamera = 70.f;
-// model point -> screen point of the big preview (facing turns the model like the game does)
+constexpr float kCamera = 70.f;
+// model point -> screen point of the big preview (yaw turns the model, pitch tilts the camera, zoom scales the node)
 bool project(float x, float y, float z, float& sx, float& sy)
 {
-    const float a = -1.5707963f * (float)(g_facing & 3);
+    const float a = -g_yaw;
     const float c = std::cos(a), s = std::sin(a);
     const float tx = c * x - s * y, ty = s * x + c * y;
-    const float py    = ty * std::cos(kPitch) + z * std::sin(kPitch);
-    const float depth = z * std::cos(kPitch) - ty * std::sin(kPitch);
+    const float py    = ty * std::cos(g_pitch) + z * std::sin(g_pitch);
+    const float depth = z * std::cos(g_pitch) - ty * std::sin(g_pitch);
     const float k     = kCamera / (kCamera - std::min(depth, kCamera - 5.f));
     const float nx = 16.f + tx * k, ny = 13.f + py * k;  // node coordinates (32 x 32, y up)
-    sx = PV_CX - 128 + nx * 8.f;
-    sy = PV_CY - 128 + (32.f - ny) * 8.f;
+    sx = PV_CX + (nx - 16.f) * 8.f * g_zoom;
+    sy = PV_CY + (16.f - ny) * 8.f * g_zoom;
     return true;
 }
 
@@ -1039,11 +1059,24 @@ void tabAI()
 }
 
 // ================================================================ drawing
+// a zoomed model reaches out of the preview: cover the rest of the screen again (drawn before the other controls)
+void maskPreview()
+{
+    auto& p        = P();
+    const uint32_t bg = rgb(0, 0, 0);
+    p.box(0, 0, 640, (float)PV_Y, bg);
+    p.box(0, (float)PV_Y, (float)PV_X, (float)PV_H, bg);
+    p.box((float)(PV_X + PV_W), (float)PV_Y, (float)(640 - PV_X - PV_W), (float)PV_H, bg);
+    p.box(0, (float)(PV_Y + PV_H), 640, (float)(480 - PV_Y - PV_H), bg);
+}
+
 void drawPreview()
 {
     auto& p = P();
     p.box((float)PV_X, (float)PV_Y, (float)PV_W, (float)PV_H, rgb(28, 24, 20));
-    const float fx = PV_CX - 128, fy = PV_CY - 128;
+    p.setEditorMeshView(g_yaw, g_pitch);
+    const float big = 256.f * g_zoom;
+    const float fx = PV_CX - big * 0.5f, fy = PV_CY - big * 0.5f;
     // floor of the map field (a square on the floor, seen by the tilted camera)
     float ax, ay, bx, by, cx, cy, dx, dy;
     project(-16, -16, 0, ax, ay);
@@ -1070,11 +1103,11 @@ void drawPreview()
     }
     const uint32_t now   = p.elapsedMs();
     const uint32_t start = now - (uint32_t)std::lround(g_time * 1000.f);
-    p.creature(pb::CREATURE_CUSTOM, Library::kEditorSlot, (pb::CreaturePose)g_pose, g_facing, start, fx, fy, 256, 256,
-               255, true);
+    p.creature(pb::CREATURE_CUSTOM, Library::kEditorSlot, (pb::CreaturePose)g_pose, 0, start, fx, fy, big, big, 255,
+               true);
     // the same at its real size, like in the game
     p.box(PV_X + 4.f, PV_Y + 4.f, 40, 40, rgb(45, 40, 32));
-    p.creature(pb::CREATURE_CUSTOM, Library::kEditorSlot, (pb::CreaturePose)g_pose, g_facing, start, PV_X + 8.f,
+    p.creature(pb::CREATURE_CUSTOM, Library::kEditorSlot, (pb::CreaturePose)g_pose, 0, start, PV_X + 8.f,
                PV_Y + 8.f, 32, 32, 255, true);
     // markers in the rest pose: pivot of the selected part (red cross), centre of the selected solid (cyan)
     if (g_part > 0 && g_part < (int)g_m.parts.size())
@@ -1095,6 +1128,7 @@ void drawPreview()
         const bool sel = (int)i == g_solid;
         p.box(sx - (sel ? 3 : 1), sy - (sel ? 3 : 1), sel ? 6.f : 2.f, sel ? 6.f : 2.f, sel ? rgb(0, 255, 255) : rgb(255, 255, 0));
     }
+    maskPreview();
 }
 
 void drawFrame()
@@ -1102,6 +1136,7 @@ void drawFrame()
     auto& p = P();
     g_ctlNext.clear();
     p.clearScreen(0);
+    drawPreview();  // first: its mask covers what a zoomed model draws outside the preview
     p.setFont(pb::FONT_VERDANA_BOLD);
     p.text(8, 8, shorten_text(T("Mesh Editor", "Mesh-Editor") + (g_have ? ": " + (g_m.name.empty() ? T("(new)", "(neu)") : g_m.name) + (g_dirty ? " *" : "") : ""), 300),
            kText);
@@ -1110,7 +1145,6 @@ void drawFrame()
     btn(452, 4, 60, 22, T("Save", "Speichern"), [] { save(); }, false, g_have);
     btn(516, 4, 52, 22, T("Undo", "Zurück-"), [] { undo(); }, false, !g_undo.empty());
     btn(572, 4, 60, 22, T("Exit", "Ende"), [] {}, false, true);  // handled in the loop (needs to leave it)
-    drawPreview();
     const int by = PV_Y + PV_H + 4;
     for (int i = 0; i < kPoses; ++i)
         btn(PV_X + i * 54, by, 50, 20, poseName(i), [i] {
@@ -1118,7 +1152,7 @@ void drawFrame()
             g_time = 0;
         }, i == g_pose, g_have);
     btn(PV_X + 4 * 54, by, 44, 20, g_play ? "||" : ">", [] { g_play = !g_play; }, false, g_have);
-    btn(PV_X + 4 * 54 + 48, by, 40, 20, T("Turn", "Dreh"), [] { g_facing = (g_facing + 1) & 3; }, false, g_have);
+    btn(PV_X + 4 * 54 + 48, by, 40, 20, T("Turn", "Dreh"), [] { quarterTurn(); }, false, g_have);
     if (g_have)
     {
         static const char* en[4] = {"Parts", "Solids", "Animation", "AI & stats"};
@@ -1146,8 +1180,8 @@ void drawFrame()
     p.setFont(pb::FONT_SMALL);
     std::string s = g_status;
     if (s.empty() || p.elapsedMs() - g_statusTime > 8000)
-        s = g_have ? T("Click: select solid  Arrows / PgUp / PgDn: move it  Del: delete  Space: play  1-4: pose  R: turn  Z: undo  ESC: exit",
-                       "Klick: Körper wählen  Pfeile / Bild: verschieben  Entf: löschen  Leer: abspielen  1-4: Pose  R: drehen  Z: zurück  ESC: Ende")
+        s = g_have ? T("Click: select  Drag: turn  Wheel / 2 fingers: zoom  V: view back  Arrows / PgUp / PgDn: move  Del  Space: play  R: turn  Z: undo",
+                       "Klick: wählen  Ziehen: drehen  Rad / 2 Finger: zoomen  V: Ansicht zurück  Pfeile / Bild: verschieben  Entf  Leer: abspielen  R: drehen  Z: zurück")
                    : T("ESC: back to the menu", "ESC: zurück ins Menü");
     p.text(8, 462, shorten_text(s, 624), g_status.empty() ? kGrey : rgb(255, 255, 160));
     g_ctl.swap(g_ctlNext);
@@ -1189,7 +1223,7 @@ void nudge(float dx, float dy, float dz)
     pushUndo();
     Solid& s = g_m.solids[(size_t)g_solid];
     // screen right / up -> model axes for the current facing
-    const int f = g_facing & 3;
+    const int f = viewFacing();
     const float mx = f == 0 ? dx : f == 1 ? -dy : f == 2 ? -dx : dy;
     const float my = f == 0 ? dy : f == 1 ? dx : f == 2 ? -dy : -dx;
     s.x = std::clamp(s.x + mx, -16.f, 16.f);
@@ -1207,6 +1241,8 @@ void mesh_editor()
         publish();
     p.takeClick();
     p.mouseWheel();
+    p.takePinch();
+    g_drag        = {};
     bool key_lock = true;
     uint32_t last = p.elapsedMs();
     for (;;)
@@ -1225,8 +1261,39 @@ void mesh_editor()
             else if (g_time > len + 0.6f)
                 g_time = 0;  // fight / dead play again after a short pause
         }
-        if (const int wheel = p.mouseWheel(); wheel != 0 && mx >= RX)
-            g_scroll[(size_t)g_tab] = std::max(0, g_scroll[(size_t)g_tab] - wheel * ROW_H * 3);
+        if (const int wheel = p.mouseWheel(); wheel != 0)
+        {
+            if (mx >= RX)
+                g_scroll[(size_t)g_tab] = std::max(0, g_scroll[(size_t)g_tab] - wheel * ROW_H * 3);
+            else if (hit(mx, my, PV_X, PV_Y, PV_W, PV_H))
+                g_zoom = std::clamp(g_zoom * std::pow(1.15f, (float)wheel), kZoomMin, kZoomMax);
+        }
+        if (const float pinch = p.takePinch(); pinch != 1.f)
+            g_zoom = std::clamp(g_zoom * pinch, kZoomMin, kZoomMax);
+        // drag in the preview turns the model (left / right) and tilts the camera (up / down);
+        // a press that does not move selects the solid under it when it is let go
+        if (g_drag.on)
+        {
+            if (p.touchCount() >= 2)
+                g_drag.moved = true;  // two fingers: pinch, no turning and no selecting
+            else if (p.mouseLeft())
+            {
+                const int dx = mx - g_drag.x, dy = my - g_drag.y;
+                if (!g_drag.moved && dx * dx + dy * dy > 6 * 6)
+                    g_drag.moved = true;
+                if (g_drag.moved)
+                {
+                    g_yaw   = g_drag.yaw - dx * 0.012f;
+                    g_pitch = std::clamp(g_drag.pitch - dy * 0.008f, 0.f, 1.5f);
+                }
+            }
+            if (!p.mouseLeft())
+            {
+                if (!g_drag.moved)
+                    previewClick(g_drag.x, g_drag.y);
+                g_drag.on = false;
+            }
+        }
         bool leave = false;
         if (p.takeClick())
         {
@@ -1243,8 +1310,8 @@ void mesh_editor()
                         used = true;
                         break;
                     }
-                if (!used)
-                    previewClick(mx, my);
+                if (!used && g_have && hit(mx, my, PV_X, PV_Y, PV_W, PV_H))
+                    g_drag = {true, false, mx, my, g_yaw, g_pitch};
             }
             p.takeClick();
         }
@@ -1257,7 +1324,12 @@ void mesh_editor()
             else if (p.keyPushed(pb::letterKey('Z')))
                 undo(), key_lock = true;
             else if (p.keyPushed(pb::letterKey('R')))
-                g_facing = (g_facing + 1) & 3, key_lock = true;
+                quarterTurn(), key_lock = true;
+            else if (p.keyPushed(pb::letterKey('V')))
+            {
+                g_yaw = kDefaultYaw, g_pitch = kDefaultPitch, g_zoom = 1.f;  // view back to the start
+                key_lock = true;
+            }
             else if (p.keyPushed(pb::K_LEFT))
                 nudge(-0.25f, 0, 0), key_lock = true;
             else if (p.keyPushed(pb::K_RIGHT))

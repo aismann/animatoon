@@ -45,6 +45,7 @@ Finde Deinen Weg durch das verlorene Labyrinth: Kämpfe gegen Monster, sammle Ge
 
 * **Klick/Tippen auf ein Nachbarfeld**: ein Schritt in diese Richtung. **Gedrückt halten** (ab ca. 0,45 s): die Figur läuft weiter in Richtung Zeiger.
 * **Klick/Tippen auf ein weiter entferntes Feld**: Die Figur läuft auf dem kürzesten bekannten Weg dorthin (nur über schon gesehene, freie Felder, nicht durch Monster oder Portale). Der Lauf stoppt bei einer Taste, einem Klick, an einem Portal, wenn der Weg blockiert ist, ein neues Monster auftaucht oder Du Schaden nimmst.
+* **Mausrad / zwei Finger (Pinch)** auf dem Spielbildschirm zoomen die ganze Karte (50 % bis 250 %, um die Spielfigur). Herausgezoomt sieht man mehr Felder. Der Zoom wird in `preferences.xml` gespeichert (`map_zoom` in Prozent).
 * **Klick/Tippen auf die Spielfigur**: Kreismenü mit P (Aufheben), I (Inventar), E (Runde beenden), U (Kraft), C (Charakter), M (Automap), L (Log), Esc (Hauptmenü), OK.
 * **Klick/Tippen auf die Meldungsleiste unten links** (Gegenstand-Symbol + „Hier liegt ...“): Gegenstände aufheben wie mit P.
 * Das **X** oben in der Mitte schließt Bildschirme, **OK** daneben bestätigt (z. B. beim Aufheben).
@@ -171,8 +172,10 @@ Hauptmenü → **Mesh-Editor**. Baut 3D-Monster aus Grundkörpern (**Box, Kugel,
 * Koordinaten: Ein Kartenfeld hat 32 Einheiten, (0,0) ist die Feldmitte am Boden, z zeigt nach oben, und das Monster schaut nach +y.
 * Tasten:
   * **Klick** in die Vorschau wählt einen Körper.
+  * **Ziehen** in der Vorschau (Maus oder ein Finger) dreht das Modell (links/rechts) und neigt die Kamera (hoch/runter, von oben bis von der Seite).
+  * **Mausrad** über der Vorschau oder **zwei Finger** zoomen (50 % bis 300 %). **V** setzt Drehung, Neigung und Zoom zurück.
   * **Pfeile** verschieben ihn passend zur Blickrichtung, **Bild hoch/runter** ändern die Höhe, **Entf** löscht ihn.
-  * **R** dreht die Vorschau, **Leertaste** spielt ab, **1–4** wählen die Pose, **Z** macht rückgängig, **ESC** beendet.
+  * **R** / „Dreh“ dreht die Vorschau um 90°, **Leertaste** spielt ab, **1–4** wählen die Pose, **Z** macht rückgängig, **ESC** beendet.
 * Gespeichert wird im selben Format wie beim Monster-Editor (`monsters/<name>.xml` mit `view="mesh"` und `<solid .../>`), mit Typ-IDs ab 200. Das Monster gibt es sofort im Spiel und im Map-Editor.
 * Beispiele im Spiel: `beispiel_golem` (Typ 210) und `beispiel_auge` (Typ 211), beide im Hidden Valley. Eine feste Typ-ID steht in `<game id="...">`, bei 0 wird die erste freie ab 200 vergeben.
 

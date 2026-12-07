@@ -382,6 +382,7 @@ struct preferences_struct
     int stack_items = 0;  // 0 = every item holds its own inventory slot, 1 = identical items are stacked
     int draw_mode = pb::DRAW_MODE_SPRITE;  // how the DrawNode graphics are shown (pb::DrawMode)
     int sprite_filter = pb::SPRITE_FILTER_XBRZ2;  // how the PNG sheets are shown (pb::SpriteFilter, 1 = old way)
+    float map_zoom = 1.f;  // zoom of the map view (mouse wheel / pinch), see Platform::mapZoom
     int models_3d = 1;  // 1 = player, spiders, ant lion and scorpion as 3D models, 0 = the old 2D graphics
     int save_slot = 1;  // savegame slot 1..MAX_SAVE_SLOTS (1 = folder "savegame", n = "savegame_n")
     std::string language = "English";

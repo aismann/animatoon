@@ -97,6 +97,7 @@ struct Cmd
         Text,
         Shape,    // vector graphic drawn by MainScene with an ax::DrawNode, id in `sheet` (see ShapeId)
         Creature,  // animated DrawNode monster, kind in `sheet` (CreatureId), animated by MainScene every frame
+        MapZoom,   // the commands after it belong to the map view (opaque = on) and are zoomed by MainScene, see mapZoomGroup
         Web        // spider web (DrawNode, see WebShape.h): style in `sheet`, seed in `poseStart`, size in tiles in sw x sh,
                    // thread thickness (0..2) in `variant`
     };
@@ -377,6 +378,36 @@ public:
         _spriteFilter = std::clamp(filter, (int)SPRITE_FILTER_NORMAL, (int)SPRITE_FILTER_MAX);
     }
     int spriteFilter() const { return _spriteFilter; }
+
+    // ---- zoom of the map view in the game (mouse wheel / two-finger pinch on the map screen)
+    // Commands between mapZoomGroup(true) and mapZoomGroup(false) are the map: MainScene scales them around the
+    // player's field (kMapZoomCenter) and keeps them under everything else (the panels cover what reaches out).
+    // The game thread sets the saved value and asks for wheel / pinch zoom while it shows the map (per frame, see
+    // requestMapZoomInput); MainScene then zooms on the main thread and the game saves it through the hook.
+    static constexpr float kMapZoomMin = 0.5f, kMapZoomMax = 2.5f;
+    static constexpr float kMapZoomCenter = 6 * 32 + 16;  // centre of the player's field (x and y), map is 416 x 416
+    static constexpr float kMapViewSize   = 13 * 32;
+    void setMapZoom(float z);
+    float mapZoom() const { return _mapZoom; }
+    void mapZoomGroup(bool on);                                // game thread: following commands are (not) the map
+    void requestMapZoomInput() { _mapZoomInputNext = true; }  // game thread: this frame shows the map
+    bool mapZoomInput() const { return _mapZoomInput; }       // main thread: wheel / pinch zoom the map
+    void zoomMap(float factor);                               // main thread
+    void setMapZoomSaveHook(std::function<void(float)> hook) { _mapZoomSaveHook = std::move(hook); }
+    // ---- two-finger pinch (main thread adds, game thread takes: product of the distance ratios since the last call)
+    void onPinch(float ratio);
+    float takePinch();
+    void setTouchCount(int n) { _touchCount = n; }  // fingers / buttons down on the game area (main thread)
+    int touchCount() const { return _touchCount; }
+    // ---- view of the mesh editor preview (Library::kEditorSlot): turn around the up axis and camera tilt (radians)
+    void setEditorMeshView(float yaw, float pitch)
+    {
+        _editorYaw   = yaw;
+        _editorPitch = pitch;
+    }
+    float editorYaw() const { return _editorYaw; }
+    float editorPitch() const { return _editorPitch; }
+
     std::optional<std::string> takeScreenshotRequest();
     void signalFrameDone();
     bool takeListMenu(ListMenuState& io);  // true if open/content/selection changed (spec copied on content change)
@@ -405,6 +436,13 @@ private:
     std::atomic<bool> _drawModeKey{false};
     std::function<void(int)> _drawModeSaveHook;  // game thread only
     std::atomic<int> _spriteFilter{SPRITE_FILTER_XBRZ2};
+    std::atomic<float> _mapZoom{1.f};
+    std::atomic<float> _mapZoomRaw{1.f};  // unrounded value while zooming
+    std::atomic<bool> _mapZoomInput{false}, _mapZoomInputNext{false}, _mapZoomChanged{false};
+    std::function<void(float)> _mapZoomSaveHook;  // game thread only
+    float _pinchAccum = 1.f;                        // under _mtx
+    std::atomic<int> _touchCount{0};
+    std::atomic<float> _editorYaw{3.14159265f}, _editorPitch{0.62f};
 
     std::vector<Sheet> _sheets;
     ImageDecoder _imageDecoder;  // set once before the game thread starts

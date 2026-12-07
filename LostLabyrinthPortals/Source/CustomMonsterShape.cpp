@@ -124,16 +124,19 @@ soft3d::Mesh3D unitMesh(const pb::mon::Solid& so)
     }
 }
 
-void drawMesh(DrawNode* d, const pb::mon::Model& m, pb::CreaturePose pose, float t, float alpha, int facing)
+void drawMesh(DrawNode* d, const pb::mon::Model& m, pb::CreaturePose pose, float t, float alpha, int facing,
+              const MeshView* view)
 {
     thread_local std::vector<Xf3> xf;
     evaluate3D(m, (int)pose, t, xf);
     soft3d::Scene3D sc;
     sc.center = Vec2(kSize * 0.5f, kSize * 0.5f - 3.f);
-    sc.yaw    = soft3d::rotZ(-soft3d::kPi * 0.5f * (facing & 3));
-    sc.shine  = std::clamp(m.shine, 0.f, 1.f);
+    sc.yaw    = soft3d::rotZ(view ? -view->yaw : -soft3d::kPi * 0.5f * (facing & 3));
+    if (view)
+        sc.pitch = std::clamp(view->pitch, 0.f, 1.5f);
+    sc.shine = std::clamp(m.shine, 0.f, 1.f);
     // shadow on the floor
-    d->drawSolidCircle(sc.project({0, 0, 0}), 1.f, 0.f, 24, 9.f, 9.f * std::cos(soft3d::kPitch),
+    d->drawSolidCircle(sc.project({0, 0, 0}), 1.f, 0.f, 24, 9.f, 9.f * std::cos(sc.pitch),
                        Color(0, 0, 0, 0.25f * alpha));
     std::vector<V3> w;
     for (const auto& so : m.solids)
@@ -157,12 +160,13 @@ void drawMesh(DrawNode* d, const pb::mon::Model& m, pb::CreaturePose pose, float
 }
 }  // namespace
 
-void draw(DrawNode* d, const pb::mon::Model& m, pb::CreaturePose pose, float t, float alpha, bool mirror, int facing)
+void draw(DrawNode* d, const pb::mon::Model& m, pb::CreaturePose pose, float t, float alpha, bool mirror, int facing,
+          const MeshView* view)
 {
     d->clear();
     if (m.view == pb::mon::View::Mesh)
     {
-        drawMesh(d, m, pose, t, alpha, facing);
+        drawMesh(d, m, pose, t, alpha, facing, view);
         return;
     }
     if (m.polys.empty())

@@ -367,6 +367,7 @@ void character_attacks_monster(map_struct&, int x, int y)
     draw_character(-2);
     if (hit == 1)
     {
+        map_zoom_scope zoomed;
         int x1 = (6 + x - current_character.xpos) * 32, y1 = (6 + y - current_character.ypos) * 32;
         if (critical_hit == 1)
             draw_sheet_tile(SPRITE_FX, SPRITE_FX_BLOOD_SKULL, (float)x1, (float)y1);
@@ -440,6 +441,7 @@ void monster_attacks_character(int x, int y)
     draw_game_scene();
     if (hit == 1)
     {
+        map_zoom_scope zoomed;
         draw_sheet_tile(SPRITE_FX, SPRITE_FX_CLOUD_RED, 6 * 32.f, 6 * 32.f);
         draw_text_centered_number(6 * 32, 6 * 32, str(damage));
     }

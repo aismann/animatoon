@@ -248,13 +248,31 @@ void draw_web(const map_web_struct& w, float x, float y, int alpha)
             w.height * 32.f, alpha, std::clamp(w.thickness, 0, 2));
 }
 
+map_zoom_scope::map_zoom_scope() { P().mapZoomGroup(true); }
+map_zoom_scope::~map_zoom_scope() { P().mapZoomGroup(false); }
+
+void map_view_point(int sx, int sy, int& mx, int& my)
+{
+    constexpr float c = pb::Platform::kMapZoomCenter;
+    const float z     = P().mapZoom();
+    mx                = (int)std::floor(c + (sx - c) / z);
+    my                = (int)std::floor(c + (sy - c) / z);
+}
+
+int map_view_field(int v) { return v >= 0 ? v / 32 : -((31 - v) / 32); }
+
+int map_view_tiles() { return std::max(6, (int)std::ceil(6.5f / P().mapZoom() - 0.5f)); }
+
 void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)
 {
     auto& p = P();
     if (&map == &current_map)
         update_automap_seen();  // what is lit now goes onto the automap (M)
-    for (int y = -1; y <= 12; ++y)
-        for (int x = -1; x <= 12; ++x)
+    // zoomed out, more fields around the player are visible
+    const int r = map_view_tiles();
+    p.mapZoomGroup(true);
+    for (int y = 5 - r; y <= 7 + r; ++y)
+        for (int x = 5 - r; x <= 7 + r; ++x)
         {
             int wx = current_character.xpos - 6 + x, wy = current_character.ypos - 6 + y;
             int tile_type = read_map_tile_type(map, wx, wy);
@@ -270,9 +288,11 @@ void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)
                 draw_map_tile(map, tile_type, px, py, false);
         }
     // items
+    auto in_view = [&](int x, int y) {
+        return std::abs(x - current_character.xpos) <= r + 1 && std::abs(y - current_character.ypos) <= r + 1;
+    };
     for (auto& it : item_on_map)
-        if (it.xpos >= current_character.xpos - 7 && it.xpos <= current_character.xpos + 6 &&
-            it.ypos >= current_character.ypos - 7 && it.ypos <= current_character.ypos + 6)
+        if (in_view(it.xpos, it.ypos))
         {
             int tile_type = read_map_tile_type(map, it.xpos, it.ypos);
             if (map.tileset.tile_type_db[tile_type].container == 0)
@@ -286,7 +306,7 @@ void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)
         if (w.random)
             continue;
         const int vx = w.left() - current_character.xpos + 6, vy = w.top() - current_character.ypos + 6;
-        if (vx + w.span_w() < -1 || vx > 13 || vy + w.span_h() < -1 || vy > 13)
+        if (vx + w.span_w() < 5 - r || vx > 7 + r || vy + w.span_h() < 5 - r || vy > 7 + r)
             continue;
         draw_web(w, (float)(vx * 32 + x_offset), (float)(vy * 32 + y_offset));
     }
@@ -299,8 +319,7 @@ void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)
             it = monster_corpse.erase(it);
             continue;
         }
-        if (it->xpos >= current_character.xpos - 7 && it->xpos <= current_character.xpos + 6 &&
-            it->ypos >= current_character.ypos - 7 && it->ypos <= current_character.ypos + 6)
+        if (in_view(it->xpos, it->ypos))
             p.creature(creature_kind(it->type), creature_variant(it->type), pb::CREATURE_DEAD, it->facing, it->start,
                        (float)((it->xpos - current_character.xpos + 6) * 32 + x_offset),
                        (float)((it->ypos - current_character.ypos + 6) * 32 + y_offset), 32, 32);
@@ -308,8 +327,7 @@ void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)
     }
     // monsters
     for (auto& mo : monster)
-        if (mo.xpos >= current_character.xpos - 7 && mo.xpos <= current_character.xpos + 6 &&
-            mo.ypos >= current_character.ypos - 7 && mo.ypos <= current_character.ypos + 6)
+        if (in_view(mo.xpos, mo.ypos))
         {
             const float mx = (float)((mo.xpos - current_character.xpos + 6) * 32 + x_offset + mo.x_offset);
             const float my = (float)((mo.ypos - current_character.ypos + 6) * 32 + y_offset + mo.y_offset);
@@ -335,9 +353,21 @@ void draw_map_screen(map_struct& map, int x_offset, int y_offset, int fade)
         }
     int lighting = current_light_radius();
     if (lighting >= 0 && lighting < 7)
+    {
         p.blitFull(sheets[SPRITE_LIGHT1 + lighting], 0, 0);
+        if (p.mapZoom() < 1.f)
+        {
+            // zoomed out: the light picture covers the 13 x 13 fields only, beyond them it is dark
+            constexpr float m = 13 * 32, far = 2000;
+            p.box(-far, -far, m + 2 * far, far, 0);
+            p.box(-far, m, m + 2 * far, far, 0);
+            p.box(-far, 0, far, m, 0);
+            p.box(m, 0, far, m, 0);
+        }
+    }
     if (fade > 0 && preferences.fade_effect == 1)
-        p.box(0, 0, 416, 416, rgb(1, 1, 1), fade);
+        p.box(-2000, -2000, 416 + 4000, 416 + 4000, rgb(1, 1, 1), fade);
+    p.mapZoomGroup(false);
 
     p.box(0, 416, 640, 3 * 16, 0);
     p.box(416, 0, 640 - 416, 480, 0);
@@ -406,6 +436,7 @@ void character_attack_animation()
 
 void draw_character(int y_offset)
 {
+    map_zoom_scope zoomed;
     int facing = current_character.facing & 3, frame = current_character.frame & 1;
     if (!preferences.models_3d)
     {
@@ -514,6 +545,7 @@ void draw_right_panel()
 void draw_game_scene()
 {
     P().clearScreen(0);
+    P().requestMapZoomInput();  // on the map screen the mouse wheel / pinch zoom the map
     draw_map_screen(current_map);
     draw_frame_main_screen();
     draw_right_panel();
@@ -582,10 +614,13 @@ void cursor_select_field(cursor_struct& c, int range)
             const int mx = p.mouseX(), my = p.mouseY();
             const bool pressed = p.takeClick();
             const bool on_map  = mx >= 0 && mx < 13 * 32 && my >= 0 && my < 13 * 32;
-            if ((pressed || mx != last_mx || my != last_my) && on_map && allowed(mx / 32, my / 32))
+            int vx, vy;  // the map is drawn zoomed
+            map_view_point(mx, my, vx, vy);
+            const int fx = map_view_field(vx), fy = map_view_field(vy);
+            if ((pressed || mx != last_mx || my != last_my) && on_map && allowed(fx, fy))
             {
-                c.x = mx / 32;
-                c.y = my / 32;
+                c.x = fx;
+                c.y = fy;
                 if (pressed)
                     leave = true;
             }
@@ -631,7 +666,10 @@ void cursor_select_field(cursor_struct& c, int range)
         if (p.keyReleased(pb::K_ALL))
             key_lock = false;
         draw_game_scene();
-        p.blit(sheets[SPRITE_CURSOR], c.frame * 32, 0, 32, 32, c.x * 32.f, c.y * 32.f);
+        {
+            map_zoom_scope zoomed;
+            p.blit(sheets[SPRITE_CURSOR], c.frame * 32, 0, 32, 32, c.x * 32.f, c.y * 32.f);
+        }
         blink_cursor(c);
         p.flip();
     }
@@ -662,29 +700,32 @@ void star_sprite_animation(int star_sprite, int x, int y, int number_of_stars, i
     for (int count = 0; count < 50; ++count)
     {
         draw_game_scene();
-        for (auto& s : stars)
         {
-            if (s.delay > 0)
+            map_zoom_scope zoomed;
+            for (auto& s : stars)
             {
-                --s.delay;
-                continue;
-            }
-            P().blit(sheets[SPRITE_STARS], s.frame * 9, s.color * 9, 9, 9, (float)s.x, (float)s.y);
-            if (s.dir == 1)
-            {
-                if (++s.frame > 3)
+                if (s.delay > 0)
                 {
-                    s.frame = 4;
-                    s.dir   = -1;
+                    --s.delay;
+                    continue;
                 }
-            }
-            else if (--s.frame < 1)
-            {
-                s.frame = 0;
-                s.x     = x * 32 + rnd(30);
-                s.y     = y * 32 + rnd(30);
-                s.dir   = 1;
-                pick_color(s);
+                P().blit(sheets[SPRITE_STARS], s.frame * 9, s.color * 9, 9, 9, (float)s.x, (float)s.y);
+                if (s.dir == 1)
+                {
+                    if (++s.frame > 3)
+                    {
+                        s.frame = 4;
+                        s.dir   = -1;
+                    }
+                }
+                else if (--s.frame < 1)
+                {
+                    s.frame = 0;
+                    s.x     = x * 32 + rnd(30);
+                    s.y     = y * 32 + rnd(30);
+                    s.dir   = 1;
+                    pick_color(s);
+                }
             }
         }
         P().flip();
@@ -697,9 +738,12 @@ void star_circle_animation(int star_sprite, int x, int y)
     for (int i = 0; i <= 200; i += 5)
     {
         draw_game_scene();
-        for (int a = 0; a <= 360; a += 20)
-            P().blit(sheets[SPRITE_STARS], 4 * 9, star_sprite * 9, 9, 9, x * 32 + 12 + std::sin((double)(a + i)) * 20,
-                     y * 32 + 12 + std::cos((double)(a + i)) * 20);
+        {
+            map_zoom_scope zoomed;
+            for (int a = 0; a <= 360; a += 20)
+                P().blit(sheets[SPRITE_STARS], 4 * 9, star_sprite * 9, 9, 9, x * 32 + 12 + std::sin((double)(a + i)) * 20,
+                         y * 32 + 12 + std::cos((double)(a + i)) * 20);
+        }
         P().flip();
         P().delayMs(25);
     }
@@ -717,7 +761,10 @@ void missile_animation(int tile, int source_x, int source_y, int destination_x, 
     for (int i = 0; i <= count; ++i)
     {
         draw_game_scene();
-        draw_sheet_tile(SPRITE_MISSILES, tile, (float)x, (float)y);
+        {
+            map_zoom_scope zoomed;
+            draw_sheet_tile(SPRITE_MISSILES, tile, (float)x, (float)y);
+        }
         P().flip();
         x += step_x;
         y += step_y;
@@ -726,12 +773,15 @@ void missile_animation(int tile, int source_x, int source_y, int destination_x, 
 
 void display_tile_animation(int tile, int type, int x, int y, int display_number, int number)
 {
-    if (type == 1)
-        draw_map_tile(current_map, tile, x * 32.f, y * 32.f, true);
-    else
-        draw_sheet_tile(SPRITE_FX, tile, x * 32.f, y * 32.f);
-    if (display_number == 1)
-        draw_text_centered_number(x * 32, y * 32, str(number));
+    {
+        map_zoom_scope zoomed;
+        if (type == 1)
+            draw_map_tile(current_map, tile, x * 32.f, y * 32.f, true);
+        else
+            draw_sheet_tile(SPRITE_FX, tile, x * 32.f, y * 32.f);
+        if (display_number == 1)
+            draw_text_centered_number(x * 32, y * 32, str(number));
+    }
     P().flip();
     P().delayMs(turn_delay(250));
     draw_game_scene();
@@ -743,9 +793,13 @@ void display_tile_flood_animation(int tile)
 {
     P().clearScreen(0);
     draw_map_screen(current_map);
-    for (int x = 0; x <= 12; ++x)
-        for (int y = 0; y <= 12; ++y)
-            draw_sheet_tile(SPRITE_FX, tile, x * 32.f, y * 32.f);
+    {
+        map_zoom_scope zoomed;
+        const int r = map_view_tiles();
+        for (int x = 6 - r; x <= 6 + r; ++x)
+            for (int y = 6 - r; y <= 6 + r; ++y)
+                draw_sheet_tile(SPRITE_FX, tile, x * 32.f, y * 32.f);
+    }
     draw_frame_main_screen();
     draw_right_panel();
     draw_character();

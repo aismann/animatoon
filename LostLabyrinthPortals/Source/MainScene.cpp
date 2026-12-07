@@ -246,7 +246,14 @@ void drawCreature(DrawNode* d, int kind, int variant, pb::CreaturePose pose, flo
     {
     case pb::CREATURE_CUSTOM:  // variant = slot (+ 256 * facing for mesh models)
         if (auto m = pb::mon::Library::get().model(variant & 255))
-            custommonster::draw(d, *m, pose, t, alpha, mirror, variant >> 8);
+        {
+            // the mesh editor preview is turned / tilted freely with the mouse or the fingers
+            custommonster::MeshView view;
+            const bool editor = (variant & 255) == pb::mon::Library::kEditorSlot;
+            if (editor)
+                view = {pb::Platform::get().editorYaw(), pb::Platform::get().editorPitch()};
+            custommonster::draw(d, *m, pose, t, alpha, mirror, variant >> 8, editor ? &view : nullptr);
+        }
         else
             d->clear();
         break;
@@ -433,25 +440,56 @@ bool MainScene::init()
     // Taps on the on-screen controller are consumed by it (stopPropagation) and never get here.
     // A finger that went down on the controller and then slides onto the map must not show up
     // as a mouse click either, so pressed moves/ups are only forwarded for pointers we saw go down.
+    // Two fingers on the game area = pinch: zooms the map view on the map screen, or goes to the game
+    // (Platform::takePinch, mesh editor). While two fingers are down the mouse button is up and does not move.
     _pointer->onPointerDown = [this, track](PointerEvent* ev) {
         _gamePointers.insert(ev->getPointerId());
+        _pointerPos[ev->getPointerId()] = ev->getWorldPoint();
+        _pinchDist                      = 0.f;
+        auto& p                         = pb::Platform::get();
+        p.setTouchCount((int)_gamePointers.size());
+        if (_gamePointers.size() >= 2)
+        {
+            auto loc = ev->getWorldPoint();
+            p.onMouse((int)loc.x, (int)(kH - loc.y), false);  // the first finger's press ends here
+            return true;
+        }
         track(ev, true, false);
         return true;
     };
     _pointer->onPointerMove = [this, track](PointerEvent* ev) {
         if (ev->isPrimaryPressed() && _gamePointers.count(ev->getPointerId()) == 0)
             return;
+        if (auto it = _pointerPos.find(ev->getPointerId()); it != _pointerPos.end())
+            it->second = ev->getWorldPoint();
+        if (_gamePointers.size() >= 2)
+        {
+            pinchMoved();
+            return;
+        }
         track(ev, false, true);
     };
     _pointer->onPointerUp = [this, track](PointerEvent* ev) {
+        _pointerPos.erase(ev->getPointerId());
         if (_gamePointers.erase(ev->getPointerId()) == 0)
             return;
+        _pinchDist     = 0.f;
+        const size_t n = _gamePointers.size();
+        pb::Platform::get().setTouchCount((int)n);
+        if (n >= 1)
+            return;  // the pinch ends: the finger that stays does not press the button again
         track(ev, false, false);
     };
     _pointer->onPointerScroll = [](PointerEvent* ev) {
         float s = ev->getScrollY();
+        auto& p = pb::Platform::get();
         if (s != 0)
-            pb::Platform::get().onWheel(s > 0 ? 1 : -1);
+        {
+            if (p.mapZoomInput())
+                p.zoomMap(s > 0 ? 1.125f : 1.f / 1.125f);
+            else
+                p.onWheel(s > 0 ? 1 : -1);
+        }
         ev->stopPropagation();
     };
     _eventDispatcher->addEventListenerWithSceneGraphPriority(_pointer, this);
@@ -624,7 +662,7 @@ Sprite* MainScene::nextSprite()
     }
     auto* s = _sprites[_spriteUsed++];
     s->setVisible(true);
-    s->setLocalZOrder(_z++);
+    s->setLocalZOrder(nextZ());
     return s;
 }
 
@@ -640,7 +678,7 @@ Label* MainScene::nextLabel(int font)
     }
     auto* l = pool[_labelUsed[font]++];
     l->setVisible(true);
-    l->setLocalZOrder(_z++);
+    l->setLocalZOrder(nextZ());
     return l;
 }
 
@@ -764,6 +802,64 @@ void MainScene::applyDrawMode(int mode)
     _drawModeLabel->setOpacity(255);
     _drawModeLabel->setVisible(true);
     _drawModeLabel->runAction(Sequence::create(DelayTime::create(1.5f), FadeOut::create(0.5f), Hide::create(), nullptr));
+}
+
+int MainScene::nextZ()
+{
+    // map commands stay under the rest (panels, frame, texts) also when they come later (player, effects)
+    return (_inMap ? 0 : kUiZBand) + _z++;
+}
+
+const pb::Cmd& MainScene::zoomCmd(const pb::Cmd& c, pb::Cmd& out) const
+{
+    constexpr float cen = pb::Platform::kMapZoomCenter;
+    const float z       = _mapZoomNow;
+    auto px             = [&](float v) { return cen + (v - cen) * z; };
+    out                 = c;
+    out.x               = px(c.x);
+    out.y               = px(c.y);
+    switch (c.type)
+    {
+    case pb::Cmd::Line:  // w / h are the end point
+        out.w = px(c.w);
+        out.h = px(c.h);
+        break;
+    case pb::Cmd::Blit:
+        out.w = (c.w > 0 ? c.w : (float)c.sw) * z;
+        out.h = (c.h > 0 ? c.h : (float)c.sh) * z;
+        break;
+    case pb::Cmd::Text:  // texts keep their font size
+        break;
+    default:
+        out.w = c.w * z;
+        out.h = c.h * z;
+        break;
+    }
+    return out;
+}
+
+void MainScene::pinchMoved()
+{
+    if (_gamePointers.size() < 2)
+        return;
+    auto a = _gamePointers.begin();
+    auto b = std::next(a);
+    auto pa = _pointerPos.find(*a), pb2 = _pointerPos.find(*b);
+    if (pa == _pointerPos.end() || pb2 == _pointerPos.end())
+        return;
+    const float d = pa->second.distance(pb2->second);
+    if (d < 1.f)
+        return;
+    if (_pinchDist > 0.f)
+    {
+        const float ratio = d / _pinchDist;
+        auto& p           = pb::Platform::get();
+        if (p.mapZoomInput())
+            p.zoomMap(ratio);
+        else
+            p.onPinch(ratio);
+    }
+    _pinchDist = d;
 }
 
 void MainScene::animateCreatures()
@@ -920,6 +1016,9 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
     _spriteUsed = 0;
     _labelUsed.fill(0);
     _z             = 0;
+    _inMap         = false;
+    _mapZoomUsed   = false;
+    _mapZoomNow    = plat.mapZoom();
     _creatureUsed  = 0;
     _webUsed       = 0;
     _shapeDrawSize.fill(Vec2::zero);  // refreshShapes() hides the shapes this frame doesn't draw
@@ -927,10 +1026,20 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
     if ((int)_textures.size() < sheetCount)
         _textures.resize((size_t)sheetCount, nullptr);
 
-    for (const auto& c : cmds)
+    pb::Cmd zoomed;  // copy of a map command, scaled around the player's field
+    for (const auto& orig : cmds)
     {
+        if (orig.type == pb::Cmd::MapZoom)
+        {
+            _inMap = orig.opaque;
+            _mapZoomUsed |= _inMap;
+            continue;
+        }
+        const pb::Cmd& c = _inMap && _mapZoomNow != 1.f ? zoomCmd(orig, zoomed) : orig;
         switch (c.type)
         {
+        case pb::Cmd::MapZoom:
+            break;
         case pb::Cmd::Blit:
         {
             if (c.sheet < 0 || c.sheet >= sheetCount)
@@ -990,7 +1099,7 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             if (size.x <= 0 || size.y <= 0 || c.w <= 0 || c.h <= 0)
                 break;
             _shapeDrawSize[(size_t)c.sheet] = Vec2(c.w, c.h);  // live DrawNode or baked sprite: refreshShapes()
-            const int z = _z++;
+            const int z = nextZ();
             s->setLocalZOrder(z);
             s->setScale(c.w / size.x, c.h / size.y);
             s->setPosition(Vec2(c.x, kH - c.y - c.h));
@@ -1022,7 +1131,7 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             slot.mirror    = false;
             slot.live      = c.opaque;
             // animateCreatures() shows either the baked frame (sprite) or the live DrawNode
-            const int z    = _z++;
+            const int z    = nextZ();
             float rotation = 90.f * (c.facing & 3);  // drawn looking up, rotation is clockwise
             if (c.sheet == pb::CREATURE_CUSTOM)
             {
@@ -1077,7 +1186,7 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
             slot.sx     = c.w / (c.sw * webshape::kTile);
             slot.sy     = c.h / (c.sh * webshape::kTile);
             // drawn in tile units (32 per tile) with its origin bottom left; animateWebs() shows sprite or DrawNode
-            const int z = _z++;
+            const int z = nextZ();
             const Vec2 pos(c.x, kH - c.y - c.h);
             auto* n = slot.node;
             n->setLocalZOrder(z);
@@ -1100,6 +1209,17 @@ void MainScene::present(const std::vector<pb::Cmd>& cmds, uint32_t clearColor)
     }
     for (size_t i = _spriteUsed; i < _sprites.size(); ++i)
         _sprites[i]->setVisible(false);
+    // a zoomed map reaches out of its 416 x 416 square: cover the right panel and the bottom line again,
+    // between the map (lower z band) and everything else
+    if (!_mapMask)
+    {
+        _mapMask = DrawNode::create();
+        const float m = pb::Platform::kMapViewSize;
+        _mapMask->drawSolidRect(Vec2(m, 0), Vec2(kW, kH), Color(0, 0, 0, 1));
+        _mapMask->drawSolidRect(Vec2(0, 0), Vec2(m, kH - m), Color(0, 0, 0, 1));
+        _layer->addChild(_mapMask, kUiZBand - 1);
+    }
+    _mapMask->setVisible(_mapZoomUsed && _mapZoomNow != 1.f);
     for (size_t i = _creatureUsed; i < _creatures.size(); ++i)
     {
         _creatures[i].node->setVisible(false);

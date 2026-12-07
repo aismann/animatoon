@@ -355,6 +355,45 @@ TEST(game_message_log_and_slots)
     CHECK(ll::message_list[ll::MESSAGE_MENU_SPLASH_SAVE_SLOT].find("???") == std::string::npos);
 }
 
+TEST(game_map_zoom)
+{
+    auto& p = pb::Platform::get();
+    p.setMapZoom(1.f);
+    CHECK(p.mapZoom() == 1.f);
+    int vx = 0, vy = 0;
+    ll::map_view_point(100, 300, vx, vy);  // unzoomed: the same point
+    CHECK(vx == 100 && vy == 300);
+    CHECK(ll::map_view_tiles() == 6);
+    p.zoomMap(2.f);  // main thread: wheel / pinch
+    CHECK(p.mapZoom() == 2.f);
+    ll::map_view_point(208 + 64, 208 - 64, vx, vy);  // zoomed in: half as far from the player's field
+    CHECK(vx == 208 + 32 && vy == 208 - 32);
+    CHECK(ll::map_view_field(vx) == 7 && ll::map_view_field(vy) == 5);
+    p.zoomMap(100.f);
+    CHECK(p.mapZoom() == pb::Platform::kMapZoomMax);
+    p.zoomMap(0.0001f);
+    CHECK(p.mapZoom() == pb::Platform::kMapZoomMin);
+    CHECK(ll::map_view_tiles() == 13);  // zoomed out: more fields around the player
+    ll::map_view_point(0, 0, vx, vy);
+    CHECK(ll::map_view_field(vx) < 0 && ll::map_view_field(-1) == -1 && ll::map_view_field(-32) == -1 &&
+          ll::map_view_field(-33) == -2);
+    // saved with the preferences (in the game the save hook does this from flip())
+    ll::preferences.map_zoom = 1.5f;
+    ll::save_preferences();
+    p.setMapZoom(1.f);
+    ll::load_preferences();
+    CHECK(ll::preferences.map_zoom == 1.5f && p.mapZoom() == 1.5f);
+    p.setMapZoom(1.f);
+    ll::preferences.map_zoom = 1.f;
+    ll::save_preferences();
+    ll::load_preferences();
+    CHECK(p.mapZoom() == 1.f);
+    // pinch is a product of ratios and is taken once
+    p.onPinch(1.5f);
+    p.onPinch(2.f);
+    CHECK(p.takePinch() == 3.f && p.takePinch() == 1.f);
+}
+
 // ---------------------------------------------------------------- monster editor (pb::mon)
 namespace
 {

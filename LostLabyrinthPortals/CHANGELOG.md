@@ -4,6 +4,19 @@ Alle Änderungen auf dem Branch `claude/LostLabyrinthPortals` (aismann/animatoon
 
 ---
 
+## 07.12.2026
+
+### Karte zoomen, Mesh-Editor drehen und zoomen
+- **Zoom im Spiel** (HASH): Mausrad oder zwei Finger (Pinch) zoomen auf dem Spielbildschirm die ganze Karte um die Spielfigur, von 50 % bis 250 %.
+  - Gezoomt werden Kacheln, Gegenstände, Netze, Monster, Spielfigur, Licht und Effekte (Treffer, Geschosse, Sterne, Zielcursor). Rahmen, rechtes Feld und Texte darunter bleiben gleich.
+  - Herausgezoomt werden mehr Felder gezeichnet, außerhalb des Lichts bleibt es dunkel.
+  - Klicks auf die Karte (Laufen, Ziel wählen, Spielfigur fürs Kreismenü) werden umgerechnet.
+  - Gespeichert als `map_zoom` (Prozent) in `preferences.xml`.
+  - Technik: `Platform::mapZoomGroup()` markiert Karten-Befehle (`Cmd::MapZoom`), MainScene skaliert sie und legt sie unter alles andere; eine Maske deckt Überstand ab. Im Spielcode umschließt `map_zoom_scope` alles, was in Kartenkoordinaten gezeichnet wird.
+- **Mesh-Editor**: Ziehen in der Vorschau dreht das Modell frei und neigt die Kamera, Mausrad oder Pinch zoomen, **V** setzt die Ansicht zurück. R / „Dreh“ drehen weiter um 90°, die Pfeiltasten verschieben passend zur nächsten Blickrichtung. Ein Klick ohne Ziehen wählt weiter einen Körper.
+  - `Soft3D::Scene3D::pitch` (Kameraneigung pro Szene), `custommonster::MeshView`.
+- Test `game_map_zoom`.
+
 ## 06.12.2026
 
 ### Ameise und Ameisenkönigin

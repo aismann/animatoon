@@ -396,6 +396,10 @@ void Platform::flip()
     // F2 changed the drawing mode on the main thread: let the game save it (game thread, outside the lock)
     if (_drawModeKey.exchange(false) && _drawModeSaveHook)
         _drawModeSaveHook(_drawMode);
+    // wheel / pinch zoomed the map: save it; the frame decides whether wheel / pinch zoom the map from now on
+    if (_mapZoomChanged.exchange(false) && _mapZoomSaveHook)
+        _mapZoomSaveHook(_mapZoom);
+    _mapZoomInput = _mapZoomInputNext.exchange(false);
     std::unique_lock lk(_mtx);
     checkQuit();
     _front          = _back;  // keep _back: drawing persists until clearScreen(); copy reuses _front's memory
@@ -535,6 +539,52 @@ void Platform::onWheel(int delta)
 {
     std::scoped_lock lk(_mtx);
     _wheelAccum += delta;
+}
+
+void Platform::setMapZoom(float z)
+{
+    if (!(z > 0.f))
+        z = 1.f;
+    z           = std::clamp(z, kMapZoomMin, kMapZoomMax);
+    _mapZoom    = z;
+    _mapZoomRaw = z;
+}
+
+void Platform::mapZoomGroup(bool on)
+{
+    Cmd c;
+    c.type   = Cmd::MapZoom;
+    c.opaque = on;
+    _back.push_back(std::move(c));
+}
+
+void Platform::zoomMap(float factor)
+{
+    if (!(factor > 0.f))
+        return;
+    const float raw = std::clamp(_mapZoomRaw * factor, kMapZoomMin, kMapZoomMax);
+    _mapZoomRaw     = raw;
+    // steps of 1/16: the baked creature frames are keyed by size, and the preferences are not saved for every tiny change
+    const float z = std::round(raw * 16.f) / 16.f;
+    if (z != _mapZoom)
+    {
+        _mapZoom        = z;
+        _mapZoomChanged = true;
+    }
+}
+
+void Platform::onPinch(float ratio)
+{
+    if (!(ratio > 0.f))
+        return;
+    std::scoped_lock lk(_mtx);
+    _pinchAccum = std::clamp(_pinchAccum * ratio, 0.1f, 10.f);
+}
+
+float Platform::takePinch()
+{
+    std::scoped_lock lk(_mtx);
+    return std::exchange(_pinchAccum, 1.f);
 }
 
 // ------------------------------------------------------------------ list menu

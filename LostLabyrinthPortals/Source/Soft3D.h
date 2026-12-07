@@ -219,12 +219,13 @@ struct Scene3D
     M3 yaw;              // facing: the whole model is turned, the light stays fixed
     float shine = 0.8f;  // strength of the highlight (crystal 0.8, chitin less)
     float zoom  = 1.f;   // size on the node (the model units stay the same)
+    float pitch = kPitch;  // camera tilt (the mesh editor lets the user change it)
 
     Vec2 project(V3 w) const { return projectTurned(yaw * w); }
-    static float depthOf(V3 w) { return w.z * std::cos(kPitch) - w.y * std::sin(kPitch); }
+    float depthOf(V3 w) const { return w.z * std::cos(pitch) - w.y * std::sin(pitch); }
     Vec2 projectTurned(V3 w) const
     {
-        const float sy = w.y * std::cos(kPitch) + w.z * std::sin(kPitch);
+        const float sy = w.y * std::cos(pitch) + w.z * std::sin(pitch);
         const float s  = kCamera / (kCamera - std::min(depthOf(w), kCamera - 5.f));
         return center + Vec2(w.x * s * zoom, sy * s * zoom);
     }
