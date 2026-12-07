@@ -241,6 +241,7 @@ void game_main()
         load_map(current_map, save_path(file_part(current_character.map_filename)));
     }
 
+    float drawn_map_zoom = -1.f;  // map zoom of the last drawn main screen
     int update_screen = 1, game_paused = 0, turn_ends = 0, goto_main_menu = 1, character_died_flag = 0;
     int key_lock = 0, update_equipment_boni_flag = 0, blocked_by_monster;
     int dx = 0, dy = 0;
@@ -797,6 +798,12 @@ void game_main()
                 update_equipment_boni_flag = 0;
             }
 
+            // the mouse wheel / pinch changed the map zoom (main thread): draw the map again
+            if (const float zoom = p.mapZoom(); zoom != drawn_map_zoom)
+            {
+                drawn_map_zoom = zoom;
+                update_screen  = 1;
+            }
             if (update_screen == 1)
             {
                 draw_main_screen_complete(current_map, 0, 0);

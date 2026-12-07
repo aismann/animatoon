@@ -12,6 +12,7 @@ Alle Änderungen auf dem Branch `claude/LostLabyrinthPortals` (aismann/animatoon
   - Herausgezoomt werden mehr Felder gezeichnet, außerhalb des Lichts bleibt es dunkel.
   - Klicks auf die Karte (Laufen, Ziel wählen, Spielfigur fürs Kreismenü) werden umgerechnet.
   - Gespeichert als `map_zoom` (Prozent) in `preferences.xml`.
+  - Fix (FIXHASH): Die Hauptschleife zeichnet mit `draw_main_screen_complete`, dort fehlte die Freigabe für Mausrad/Pinch. Außerdem wird nach einer Zoom-Änderung neu gezeichnet.
   - Technik: `Platform::mapZoomGroup()` markiert Karten-Befehle (`Cmd::MapZoom`), MainScene skaliert sie und legt sie unter alles andere; eine Maske deckt Überstand ab. Im Spielcode umschließt `map_zoom_scope` alles, was in Kartenkoordinaten gezeichnet wird.
 - **Mesh-Editor**: Ziehen in der Vorschau dreht das Modell frei und neigt die Kamera, Mausrad oder Pinch zoomen, **V** setzt die Ansicht zurück. R / „Dreh“ drehen weiter um 90°, die Pfeiltasten verschieben passend zur nächsten Blickrichtung. Ein Klick ohne Ziehen wählt weiter einen Körper.
   - `Soft3D::Scene3D::pitch` (Kameraneigung pro Szene), `custommonster::MeshView`.

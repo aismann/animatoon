@@ -555,6 +555,7 @@ void draw_game_scene()
 void draw_main_screen_complete(map_struct& map, int x_offset, int y_offset, int fade, int char_y_offset)
 {
     P().clearScreen(0);
+    P().requestMapZoomInput();  // the game's main screen: mouse wheel / pinch zoom the map
     draw_map_screen(map, x_offset, y_offset, fade);
     draw_frame_main_screen();
     draw_right_panel();
