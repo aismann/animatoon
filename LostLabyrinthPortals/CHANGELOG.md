@@ -7,7 +7,7 @@ Alle Änderungen auf dem Branch `claude/LostLabyrinthPortals` (aismann/animatoon
 ## 07.12.2026
 
 ### Karte zoomen, Mesh-Editor drehen und zoomen
-- **Zoom im Spiel** (HASH): Mausrad oder zwei Finger (Pinch) zoomen auf dem Spielbildschirm die ganze Karte um die Spielfigur, von 50 % bis 250 %.
+- **Zoom im Spiel** (cfc73ad): Mausrad oder zwei Finger (Pinch) zoomen auf dem Spielbildschirm die ganze Karte um die Spielfigur, von 50 % bis 250 %.
   - Gezoomt werden Kacheln, Gegenstände, Netze, Monster, Spielfigur, Licht und Effekte (Treffer, Geschosse, Sterne, Zielcursor). Rahmen, rechtes Feld und Texte darunter bleiben gleich.
   - Herausgezoomt werden mehr Felder gezeichnet, außerhalb des Lichts bleibt es dunkel.
   - Klicks auf die Karte (Laufen, Ziel wählen, Spielfigur fürs Kreismenü) werden umgerechnet.
