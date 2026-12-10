@@ -11,6 +11,7 @@
 // project's Content folder, so Content/maps/*.xml is written directly, new maps are added to manifest.txt). Where
 // that is not writable (Android APK) the map goes to <writable>/editor/maps and is used from there on.
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <functional>
 
@@ -104,6 +105,22 @@ enum Tool
     TOOL_COUNT
 };
 int g_tool = TOOL_TILE;
+// how the tile tool draws (row of buttons above the tile palette, key B cycles)
+enum TileMode
+{
+    MODE_PEN = 0,  // paint field by field while the button is held
+    MODE_RECT,     // drag a filled rectangle
+    MODE_LINE,     // drag a straight line
+    MODE_FILL,     // flood fill the connected area of the same tile
+    MODE_COUNT
+};
+int g_mode = MODE_PEN;
+bool g_select   = false;  // selection mode (key A): drag a rectangle, then copy / cut / paste / clear
+bool g_has_sel  = false;
+int g_sx0 = 0, g_sy0 = 0, g_sx1 = 0, g_sy1 = 0;  // selected rectangle (fields, inclusive, normalised)
+bool g_overview = false;  // whole map in small (key O), click = jump there
+int g_drag = 0;           // mouse drag on the map: 1 rectangle / line of the tile tool, 2 selection
+int g_dx0 = 0, g_dy0 = 0, g_dx1 = 0, g_dy1 = 0;  // start / current field of that drag
 int g_sel[3]    = {-1, -1, -1};  // selected tile / monster type / item type
 int g_scroll[3] = {0, 0, 0};    // first palette row shown
 std::string g_status;
@@ -286,9 +303,9 @@ struct Snapshot
     std::list<map_web_struct> webs;
     int tile_outside_map, default_tile, background_tile;
 };
-std::vector<Snapshot> g_undo;
+std::vector<Snapshot> g_undo, g_redo;
 
-void push_undo()
+Snapshot make_snapshot()
 {
     Snapshot s;
     s.fields           = g_map.mapfield;
@@ -300,18 +317,10 @@ void push_undo()
     s.tile_outside_map = g_map.tile_outside_map;
     s.default_tile     = g_map.default_tile;
     s.background_tile  = g_map.background_tile;
-    g_undo.push_back(std::move(s));
-    if (g_undo.size() > 40)
-        g_undo.erase(g_undo.begin());
+    return s;
 }
-void pop_undo()
+void apply_snapshot(const Snapshot& s)
 {
-    if (g_undo.empty())
-    {
-        status(T("Nothing to undo", "Nichts rückgängig zu machen"));
-        return;
-    }
-    Snapshot& s            = g_undo.back();
     g_map.mapfield         = s.fields;
     monster                = s.monsters;
     item_on_map            = s.items;
@@ -321,9 +330,47 @@ void pop_undo()
     g_map.tile_outside_map = s.tile_outside_map;
     g_map.default_tile     = s.default_tile;
     g_map.background_tile  = s.background_tile;
+}
+void push_undo()
+{
+    g_undo.push_back(make_snapshot());
+    if (g_undo.size() > 60)
+        g_undo.erase(g_undo.begin());
+    g_redo.clear();  // a new change: what was undone can't come back
+}
+// takes back the last push_undo() without keeping anything for redo (a long press that opened the ring menu)
+void drop_last_change()
+{
+    if (g_undo.empty())
+        return;
+    apply_snapshot(g_undo.back());
+    g_undo.pop_back();
+}
+void pop_undo()
+{
+    if (g_undo.empty())
+    {
+        status(T("Nothing to undo", "Nichts rückgängig zu machen"));
+        return;
+    }
+    g_redo.push_back(make_snapshot());
+    apply_snapshot(g_undo.back());
     g_undo.pop_back();
     g_dirty = true;
-    status(T("Undone", "Rückgängig gemacht"));
+    status(T("Undone", "Rückgängig gemacht") + std::string(" (") + str((int)g_undo.size()) + ")");
+}
+void pop_redo()
+{
+    if (g_redo.empty())
+    {
+        status(T("Nothing to redo", "Nichts wiederherzustellen"));
+        return;
+    }
+    g_undo.push_back(make_snapshot());
+    apply_snapshot(g_redo.back());
+    g_redo.pop_back();
+    g_dirty = true;
+    status(T("Redone", "Wiederhergestellt") + std::string(" (") + str((int)g_redo.size()) + ")");
 }
 
 // ================================================================ text input dialog (ui::EditBox overlay)
@@ -1714,20 +1761,231 @@ void apply_tool(int x, int y, bool first)
     }
 }
 
+// ---------------------------------------------------------------- tile shapes (rectangle, line, flood fill)
+std::vector<std::pair<int, int>> shape_fields(int mode, int x0, int y0, int x1, int y1)
+{
+    std::vector<std::pair<int, int>> v;
+    if (mode == MODE_RECT)
+    {
+        for (int y = std::min(y0, y1); y <= std::max(y0, y1); ++y)
+            for (int x = std::min(x0, x1); x <= std::max(x0, x1); ++x)
+                v.emplace_back(x, y);
+    }
+    else  // line (Bresenham)
+    {
+        int dx = std::abs(x1 - x0), dy = -std::abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+        int err = dx + dy, x = x0, y = y0;
+        for (;;)
+        {
+            v.emplace_back(x, y);
+            if (x == x1 && y == y1)
+                break;
+            int e2 = 2 * err;
+            if (e2 >= dy)
+                err += dy, x += sx;
+            if (e2 <= dx)
+                err += dx, y += sy;
+        }
+    }
+    return v;
+}
+
+void paint_tiles(const std::vector<std::pair<int, int>>& fields, int tile)
+{
+    for (auto& f : fields)
+        if (in_map_(f.first, f.second) && field(f.first, f.second).tile_type != tile)
+        {
+            set_map_tile_type(g_map, f.first, f.second, tile);
+            g_dirty = true;
+        }
+}
+
+int flood_fill(int x, int y, int tile)
+{
+    if (!in_map_(x, y) || tile < 0)
+        return 0;
+    const int from = field(x, y).tile_type;
+    if (from == tile)
+        return 0;
+    std::vector<std::pair<int, int>> todo{{x, y}};
+    int n = 0;
+    while (!todo.empty())
+    {
+        auto [cx, cy] = todo.back();
+        todo.pop_back();
+        if (!in_map_(cx, cy) || field(cx, cy).tile_type != from)
+            continue;
+        set_map_tile_type(g_map, cx, cy, tile);
+        ++n;
+        todo.emplace_back(cx + 1, cy);
+        todo.emplace_back(cx - 1, cy);
+        todo.emplace_back(cx, cy + 1);
+        todo.emplace_back(cx, cy - 1);
+    }
+    g_dirty = g_dirty || n > 0;
+    return n;
+}
+
+// ---------------------------------------------------------------- selection / clipboard
+struct Clip
+{
+    int w = 0, h = 0;
+    std::vector<mapfield_struct> fields;  // w * h, row by row
+    std::list<monster_struct> monsters;   // positions relative to the top left corner
+    std::list<item_on_map_struct> items;
+    std::list<dungeon_struct> dungeons;
+    std::list<map_transformation_struct> transformations;
+};
+Clip g_clip;
+
+bool in_rect(int x, int y, int x0, int y0, int x1, int y1)
+{
+    return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+}
+
+void set_selection(int ax, int ay, int bx, int by)
+{
+    g_sx0 = std::max(0, std::min(ax, bx)), g_sx1 = std::min(MAP_DIMENSION_X - 1, std::max(ax, bx));
+    g_sy0 = std::max(0, std::min(ay, by)), g_sy1 = std::min(MAP_DIMENSION_Y - 1, std::max(ay, by));
+    g_has_sel = true;
+}
+
+// empties the fields of a rectangle: default tile, no monsters / items / dungeons / transformations / webs
+void clear_area(int x0, int y0, int x1, int y1)
+{
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x)
+            if (in_map_(x, y))
+            {
+                field(x, y)           = mapfield_struct{};
+                field(x, y).tile_type = g_map.default_tile;
+            }
+    std::erase_if(monster, [&](const monster_struct& m) { return in_rect(m.xpos, m.ypos, x0, y0, x1, y1); });
+    std::erase_if(item_on_map, [&](const item_on_map_struct& i) { return in_rect(i.xpos, i.ypos, x0, y0, x1, y1); });
+    std::erase_if(dungeon_on_map, [&](const dungeon_struct& d) { return in_rect(d.xpos, d.ypos, x0, y0, x1, y1); });
+    std::erase_if(map_transformation,
+                  [&](const map_transformation_struct& t) { return in_rect(t.x, t.y, x0, y0, x1, y1); });
+    std::erase_if(map_web, [&](const map_web_struct& w) { return !w.random && in_rect(w.left(), w.top(), x0, y0, x1, y1); });
+    g_dirty = true;
+}
+
+void copy_selection()
+{
+    if (!g_has_sel)
+    {
+        status(T("Select an area first (drag with the mouse)", "Erst einen Bereich auswählen (mit der Maus ziehen)"));
+        return;
+    }
+    Clip c;
+    c.w = g_sx1 - g_sx0 + 1, c.h = g_sy1 - g_sy0 + 1;
+    for (int y = g_sy0; y <= g_sy1; ++y)
+        for (int x = g_sx0; x <= g_sx1; ++x)
+            c.fields.push_back(field(x, y));
+    for (auto m : monster)
+        if (in_rect(m.xpos, m.ypos, g_sx0, g_sy0, g_sx1, g_sy1))
+            m.xpos -= g_sx0, m.ypos -= g_sy0, c.monsters.push_back(m);
+    for (auto i : item_on_map)
+        if (in_rect(i.xpos, i.ypos, g_sx0, g_sy0, g_sx1, g_sy1))
+            i.xpos -= g_sx0, i.ypos -= g_sy0, c.items.push_back(i);
+    for (auto d : dungeon_on_map)
+        if (in_rect(d.xpos, d.ypos, g_sx0, g_sy0, g_sx1, g_sy1))
+            d.xpos -= g_sx0, d.ypos -= g_sy0, c.dungeons.push_back(d);
+    for (auto t : map_transformation)
+        if (in_rect(t.x, t.y, g_sx0, g_sy0, g_sx1, g_sy1))
+            t.x -= g_sx0, t.y -= g_sy0, c.transformations.push_back(t);
+    g_clip = std::move(c);
+    status(T("Copied ", "Kopiert: ") + str(g_clip.w) + " x " + str(g_clip.h));
+}
+
+void paste_clip(int px, int py)
+{
+    if (g_clip.w == 0)
+    {
+        status(T("Nothing copied yet (C)", "Noch nichts kopiert (C)"));
+        return;
+    }
+    push_undo();
+    const int x1 = px + g_clip.w - 1, y1 = py + g_clip.h - 1;
+    clear_area(px, py, x1, y1);
+    for (int y = 0; y < g_clip.h; ++y)
+        for (int x = 0; x < g_clip.w; ++x)
+            if (in_map_(px + x, py + y))
+                field(px + x, py + y) = g_clip.fields[(size_t)(y * g_clip.w + x)];
+    for (auto m : g_clip.monsters)
+        if (in_map_(m.xpos + px, m.ypos + py))
+            m.xpos += px, m.ypos += py, add_monster(g_map, m);
+    for (auto i : g_clip.items)
+        if (in_map_(i.xpos + px, i.ypos + py))
+            i.xpos += px, i.ypos += py, item_on_map.push_back(i);
+    for (auto d : g_clip.dungeons)
+        if (in_map_(d.xpos + px, d.ypos + py))
+            d.xpos += px, d.ypos += py, dungeon_on_map.push_back(d);
+    for (auto t : g_clip.transformations)
+        if (in_map_(t.x + px, t.y + py))
+        {
+            t.x += px, t.y += py;
+            map_transformation.push_back(t);
+        }
+    set_selection(px, py, x1, y1);
+    g_dirty = true;
+    status(T("Pasted at ", "Eingefügt bei ") + str(px) + ", " + str(py));
+}
+
+// ---------------------------------------------------------------- pipette: take what is on a field into the palette
+void pipette(int x, int y)
+{
+    if (!in_map_(x, y))
+        return;
+    if (g_tool == TOOL_MONSTER && monster_at(x, y))
+        g_sel[1] = monster_at(x, y)->type;
+    else if (g_tool == TOOL_ITEM && items_at(x, y))
+    {
+        for (auto& i : item_on_map)
+            if (i.xpos == x && i.ypos == y)
+                g_sel[2] = i.type;
+    }
+    else
+    {
+        g_sel[0] = field(x, y).tile_type;
+        g_tool   = TOOL_TILE;
+    }
+    status(T("Pipette: ", "Pipette: ") +
+           (g_tool == TOOL_MONSTER   ? monster_name(g_sel[1])
+            : g_tool == TOOL_ITEM    ? item_name(g_sel[2])
+                                     : str(g_sel[0]) + " " + tile_name(g_sel[0])));
+}
+
 // ================================================================ main screen
 constexpr int VIEW = 13;          // fields shown in each direction
 constexpr int PX   = 420;         // right panel
-constexpr int PAL_Y = 162, PAL_COLS = 6, PAL_ROWS = 7, PAL_CELL = 34;
+constexpr int MODE_Y = 162;  // row above the palette: tile modes, or the selection buttons
+constexpr int PAL_Y = 187, PAL_COLS = 6, PAL_ROWS = 6, PAL_CELL = 34;
 
 struct Btn
 {
     int x, y, w, h;
 };
 const Btn B_LOAD{PX, 4, 51, 22}, B_SAVE{PX + 54, 4, 51, 22}, B_TEST{PX + 108, 4, 51, 22}, B_EXIT{PX + 162, 4, 54, 22};
-const Btn B_UNDO{PX, 110, 51, 22}, B_GRID{PX + 54, 110, 51, 22}, B_MAP{PX + 108, 110, 51, 22},
-    B_EVENTS{PX + 162, 110, 54, 22};
-const Btn B_GEN{PX, 135, 216, 22};
-const Btn B_WEBS{PX, PAL_Y + 140, 216, 22};
+const Btn B_UNDO{PX, 110, 51, 22}, B_REDO{PX + 54, 110, 51, 22}, B_GRID{PX + 108, 110, 51, 22},
+    B_MAP{PX + 162, 110, 54, 22};
+const Btn B_EVENTS{PX, 135, 51, 22}, B_SELECT{PX + 54, 135, 51, 22}, B_OVERVIEW{PX + 108, 135, 51, 22},
+    B_GEN{PX + 162, 135, 54, 22};
+const Btn B_WEBS{PX, 302, 216, 22};
+Btn mode_btn(int i)  // 4 buttons in the row at MODE_Y
+{
+    return Btn{PX + i * 54, MODE_Y, i == 3 ? 54 : 51, 22};
+}
+std::string mode_name(int m)
+{
+    switch (m)
+    {
+    case MODE_PEN: return T("Pen", "Stift");
+    case MODE_RECT: return T("Area", "Fläche");
+    case MODE_LINE: return T("Line", "Linie");
+    case MODE_FILL: return T("Fill", "Füllen");
+    }
+    return "";
+}
 const Btn B_UP{PX, PAL_Y + PAL_ROWS * PAL_CELL + 2, 106, 20}, B_DOWN{PX + 110, PAL_Y + PAL_ROWS * PAL_CELL + 2, 106, 20};
 Btn tool_btn(int t)
 {
@@ -1740,6 +1998,8 @@ bool hitb(int mx, int my, const Btn& b)
 
 int palette_kind()
 {
+    if (g_select)
+        return -1;
     return g_tool == TOOL_TILE ? 0 : g_tool == TOOL_MONSTER ? 1 : g_tool == TOOL_ITEM ? 2 : -1;
 }
 
@@ -1829,6 +2089,62 @@ void draw_editor(int hx, int hy, int pal_hover)
         }
     }
 
+    // ---- previews: rectangle / line being dragged, selection, where a paste would go
+    if (g_drag == 1)
+        for (auto& f : shape_fields(g_mode, g_dx0, g_dy0, g_dx1, g_dy1))
+            if (f.first >= g_vx && f.first < g_vx + VIEW && f.second >= g_vy && f.second < g_vy + VIEW)
+            {
+                float px = (f.first - g_vx) * 32.f, py = (f.second - g_vy) * 32.f;
+                if (g_sel[0] >= 0)
+                    draw_tile(g_sel[0], px, py);
+                frame_rect(px, py, 32, 32, rgb(120, 255, 120));
+            }
+    auto view_rect = [&](int x0, int y0, int x1, int y1, uint32_t c) {
+        float a = (x0 - g_vx) * 32.f, b = (y0 - g_vy) * 32.f;
+        float w = (x1 - x0 + 1) * 32.f, h = (y1 - y0 + 1) * 32.f;
+        frame_rect(a, b, w, h, c);
+        frame_rect(a + 1, b + 1, w - 2, h - 2, c);
+    };
+    if (g_drag == 2)
+        view_rect(std::min(g_dx0, g_dx1), std::min(g_dy0, g_dy1), std::max(g_dx0, g_dx1), std::max(g_dy0, g_dy1),
+                  rgb(0, 200, 255));
+    else if (g_has_sel)
+        view_rect(g_sx0, g_sy0, g_sx1, g_sy1, rgb(0, 200, 255));
+    if (g_select && g_drag == 0 && g_clip.w > 0 && in_map_(hx, hy))
+        view_rect(hx, hy, hx + g_clip.w - 1, hy + g_clip.h - 1, rgb(120, 255, 120));
+
+    // ---- overview of the whole map (key O): 8 pixels per field
+    if (g_overview)
+    {
+        const float s = 8.f, ox = 8.f, oy = 8.f;
+        p.box(0, 0, 416, 416, rgb(0, 0, 0));
+        for (int y = 0; y < MAP_DIMENSION_Y; ++y)
+            for (int x = 0; x < MAP_DIMENSION_X; ++x)
+            {
+                int t    = field(x, y).tile_type;
+                int cols = std::max(1, g_map.tileset.columns);
+                if (g_map.tileset.sheet >= 0)
+                    p.blit(g_map.tileset.sheet, (t % cols) * 32, (t / cols) * 32, 32, 32, ox + x * s, oy + y * s, 255,
+                           true, s, s);
+                const mapfield_struct& f = field(x, y);
+                if (!f.portal_mapfile.empty())
+                    p.box(ox + x * s + 1, oy + y * s + 1, s - 2, s - 2, rgb(0, 255, 255));
+                if (!f.event.empty())
+                    p.box(ox + x * s + 5, oy + y * s, 3, 3, rgb(255, 80, 255));
+            }
+        for (auto& it : item_on_map)
+            p.box(ox + it.xpos * s + 2, oy + it.ypos * s + 2, 4, 4, rgb(255, 255, 0));
+        for (auto& m : monster)
+            p.box(ox + m.xpos * s + 1, oy + m.ypos * s + 1, 6, 6, rgb(255, 40, 40));
+        for (auto& d : dungeon_on_map)
+            frame_rect(ox + d.xpos * s, oy + d.ypos * s, s, s, rgb(255, 120, 0));
+        frame_rect(ox + g_vx * s, oy + g_vy * s, VIEW * s, VIEW * s, 0xffffff);
+        p.box(ox + g_cx * s + 2, oy + g_cy * s + 2, 4, 4, kYellow);
+        p.setFont(pb::FONT_SMALL);
+        p.text(ox, 406, T("Overview: click = go there, O / ESC = close", "Überblick: Klick = dorthin, O / ESC = schließen"),
+               0xffffff, rgb(0, 0, 0));
+    }
+
     // ---- status lines under the map
     p.box(0, 416, 416, 64, 0);
     p.box(416, 0, 224, 480, 0);
@@ -1869,13 +2185,13 @@ void draw_editor(int hx, int hy, int pal_hover)
         p.text(4, 450, shorten_text(g_status, 408), kYellow);
     else
         p.text(4, 450,
-               shorten_text(T("Arrows/wheel: scroll  1-8: tool  S: save  T: test  E: events  Z: undo  G: grid  ESC: back",
-                              "Pfeile/Rad: scrollen  1-8: Werkzeug  S: speichern  T: testen  E: Ereignisse  "
-                              "Z: rückgängig  G: Raster  ESC: zurück"),
+               shorten_text(T("Hold on a field or R: ring menu  Z/Y: undo/redo  B: mode  P: pipette  A: select  O: overview",
+                              "Feld gedrückt halten oder R: Ringmenü  Z/Y: rückg./wiederh.  B: Modus  P: Pipette  "
+                              "A: Auswahl  O: Überblick"),
                             408),
                kGrey);
-    p.text(4, 464, shorten_text(T("Yellow frame = selected field (test start, field tool)",
-                                  "Gelber Rahmen = gewähltes Feld (Test-Start, Feld-Werkzeug)"),
+    p.text(4, 464, shorten_text(T("1-8 tool  S save  T test  E events  D dungeon  G grid  ESC back",
+                                  "1-8 Werkzeug  S speichern  T testen  E Ereignisse  D Dungeon  G Raster  ESC zurück"),
                                 408),
            kGrey);
 
@@ -1899,10 +2215,39 @@ void draw_editor(int hx, int hy, int pal_hover)
         button(b.x, b.y, b.w, b.h, str(t + 1) + " " + tool_name(t), g_tool == t);
     }
     button(B_UNDO.x, B_UNDO.y, B_UNDO.w, B_UNDO.h, T("Undo", "Rückg."), false, !g_undo.empty());
-    button(B_EVENTS.x, B_EVENTS.y, B_EVENTS.w, B_EVENTS.h, T("Events", "Ereign."));
+    button(B_REDO.x, B_REDO.y, B_REDO.w, B_REDO.h, T("Redo", "Wiederh."), false, !g_redo.empty());
     button(B_GRID.x, B_GRID.y, B_GRID.w, B_GRID.h, T("Grid", "Raster"), g_grid);
     button(B_MAP.x, B_MAP.y, B_MAP.w, B_MAP.h, T("Map", "Karte"));
-    button(B_GEN.x, B_GEN.y, B_GEN.w, B_GEN.h, T("Auto-generated dungeon (D)", "Dungeon automatisch generieren (D)"));
+    button(B_EVENTS.x, B_EVENTS.y, B_EVENTS.w, B_EVENTS.h, T("Events", "Ereign."));
+    button(B_SELECT.x, B_SELECT.y, B_SELECT.w, B_SELECT.h, T("Select", "Auswahl"), g_select);
+    button(B_OVERVIEW.x, B_OVERVIEW.y, B_OVERVIEW.w, B_OVERVIEW.h, T("Overview", "Überbl."), g_overview);
+    button(B_GEN.x, B_GEN.y, B_GEN.w, B_GEN.h, "Dungeon");
+    if (g_select)
+    {
+        const std::string labels[4] = {T("Copy", "Kopie"), T("Cut", "Ausschn."), T("Paste", "Einfüg."),
+                                       T("Clear", "Leeren")};
+        for (int i = 0; i < 4; ++i)
+        {
+            Btn b = mode_btn(i);
+            button(b.x, b.y, b.w, b.h, labels[i], false, i == 2 ? g_clip.w > 0 : g_has_sel);
+        }
+        p.setFont(pb::FONT_DEFAULT);
+        wrap_text(PX, PAL_Y + 4,
+                  T("Drag over the map to select an area. Copy (C), cut (X), paste (V: at the field under the mouse, "
+                    "green frame) or clear it (Del). Everything on the fields comes along: tiles, portals, messages, "
+                    "events, monsters, items, dungeons, transformations. A or the button again: selection off.",
+                    "Mit der Maus über die Karte ziehen: Bereich auswählen. Kopieren (C), ausschneiden (X), einfügen "
+                    "(V: am Feld unter der Maus, grüner Rahmen) oder leeren (Entf). Alles auf den Feldern kommt mit: "
+                    "Kacheln, Portale, Nachrichten, Ereignisse, Monster, Items, Dungeons, Verwandlungen. A oder der "
+                    "Knopf nochmal: Auswahl aus."),
+                  214, 16, rgb(200, 200, 200));
+    }
+    else if (g_tool == TOOL_TILE)
+        for (int i = 0; i < MODE_COUNT; ++i)
+        {
+            Btn b = mode_btn(i);
+            button(b.x, b.y, b.w, b.h, mode_name(i), g_mode == i);
+        }
 
     int kind = palette_kind();
     if (kind >= 0)
@@ -1943,7 +2288,7 @@ void draw_editor(int hx, int hy, int pal_hover)
         else if (kind == 2 && show > 0 && show < (int)item_db.size())
             p.text(PX, 454, shorten_text(item_db[show].class_, 216), kGrey);
     }
-    else
+    else if (!g_select)
     {
         std::string help;
         switch (g_tool)
@@ -1998,6 +2343,235 @@ void draw_editor(int hx, int hy, int pal_hover)
                                 216),
                    kGrey);
         }
+    }
+}
+
+// ---------------------------------------------------------------- ring menu around a field
+// Everything that can be done on one field, in a ring around it. Opens with a long press on a field
+// (mouse / touch held still for ~0.45 s) or key R (field under the mouse, else the selected one).
+void field_ring_menu(int x, int y)
+{
+    if (!in_map_(x, y))
+        return;
+    auto& p = P();
+    enum
+    {
+        R_ALL,
+        R_TILE,
+        R_MONSTER,
+        R_ITEM,
+        R_DUNGEON,
+        R_PORTAL,
+        R_MESSAGE,
+        R_EVENT,
+        R_TRANSFORM,
+        R_PIPETTE,
+        R_CLEAR,
+        R_TEST
+    };
+    struct Entry
+    {
+        std::string label;
+        int id;
+    };
+    std::vector<Entry> e = {{T("All...", "Alles..."), R_ALL},       {T("Tile", "Kachel"), R_TILE},
+                            {T("Monster", "Monster"), R_MONSTER},   {T("Item", "Item"), R_ITEM},
+                            {T("Dungeon", "Dungeon"), R_DUNGEON},   {T("Portal", "Portal"), R_PORTAL},
+                            {T("Message", "Nachricht"), R_MESSAGE}, {T("Event", "Ereignis"), R_EVENT},
+                            {T("Transform", "Verwandl."), R_TRANSFORM}, {T("Pipette", "Pipette"), R_PIPETTE},
+                            {T("Clear", "Leeren"), R_CLEAR}};
+#ifdef BUILD_GAME
+    e.push_back({T("Test here", "Test hier"), R_TEST});
+#endif
+    const int n = (int)e.size(), bw = 62, bh = 20;
+    const float rx = 135.f, ry = 100.f;
+    const float fx = (x - g_vx) * 32.f + 16, fy = (y - g_vy) * 32.f + 16;
+    const float cx = std::max(166.f, std::min(250.f, fx)), cy = std::max(110.f, std::min(306.f, fy));
+    std::vector<float> ex(n), ey(n);
+    for (int i = 0; i < n; ++i)
+    {
+        float a = 6.2831853f * i / n;
+        ex[i]   = cx + rx * std::sin(a) - bw / 2.f;
+        ey[i]   = cy - ry * std::cos(a) - bh / 2.f;
+    }
+    int sel = -1, chosen = -1, last_mx = p.mouseX(), last_my = p.mouseY();
+    bool key_lock = true, done = false;
+    p.takeClick();
+    while (!done)
+    {
+        p.examineKeyboard();
+        int mx = p.mouseX(), my = p.mouseY(), hover = -1;
+        for (int i = 0; i < n; ++i)
+            if (hit(mx, my, (int)ex[i] - 3, (int)ey[i] - 3, bw + 6, bh + 6))
+                hover = i;
+        if (hover >= 0 && (mx != last_mx || my != last_my))
+            sel = hover;
+        last_mx = mx, last_my = my;
+        if (p.takeClick())
+        {
+            if (hover >= 0)
+                chosen = hover;
+            done = true;  // a click outside the ring closes it
+        }
+        if (!key_lock)
+        {
+            if (p.keyPushed(pb::K_ESCAPE) || p.keyPushed(pb::letterKey('R')))
+                done = true;
+            else if (p.keyPushed(pb::K_RIGHT) || p.keyPushed(pb::K_DOWN))
+                sel = (sel + 1) % n, key_lock = true;
+            else if (p.keyPushed(pb::K_LEFT) || p.keyPushed(pb::K_UP))
+                sel = (sel + n - 1) % n, key_lock = true;
+            else if ((p.keyPushed(pb::K_RETURN) || p.keyPushed(pb::K_SPACE)) && sel >= 0)
+                chosen = sel, done = true;
+        }
+        if (!p.keyPushed(pb::K_ALL))
+            key_lock = false;
+
+        draw_editor(-999, -999, -1);
+        p.box(0, 0, 416, 416, rgb(0, 0, 0), 110);
+        draw_tile(field(x, y).tile_type, fx - 16, fy - 16);
+        if (monster_struct* m = monster_at(x, y))
+            draw_monster_icon(m->type, fx - 16, fy - 16);
+        frame_rect(fx - 17, fy - 17, 34, 34, kYellow);
+        p.line(cx, cy, fx, fy, kYellow);
+        p.setFont(pb::FONT_SMALL);
+        std::string c = str(x) + ", " + str(y);
+        p.text(cx - p.textWidth(c) / 2, cy - 6, c, 0xffffff, rgb(0, 0, 0));
+        for (int i = 0; i < n; ++i)
+            button((int)ex[i], (int)ey[i], bw, bh, e[i].label, i == sel);
+        p.flip();
+    }
+    p.takeClick();
+    if (chosen < 0)
+        return;
+
+    mapfield_struct& f = field(x, y);
+    g_cx = x, g_cy = y;
+    switch (e[chosen].id)
+    {
+    case R_ALL:
+        field_screen(x, y);
+        break;
+    case R_TILE:
+    {
+        int t = picker(0, f.tile_type);
+        if (t >= 0)
+        {
+            push_undo();
+            set_map_tile_type(g_map, x, y, t);
+            g_sel[0] = t, g_dirty = true;
+        }
+        break;
+    }
+    case R_MONSTER:
+    {
+        monster_struct* m = monster_at(x, y);
+        int t             = picker(1, m ? m->type : g_sel[1]);
+        if (t > 0)
+        {
+            push_undo();
+            if ((m = monster_at(x, y)) != nullptr)
+                m->type = t, m->hitpoints = monster_type_db[t].hitpoints;
+            else
+            {
+                monster_struct nm;
+                nm.type = t, nm.xpos = x, nm.ypos = y, nm.hitpoints = monster_type_db[t].hitpoints;
+                add_monster(g_map, nm);
+            }
+            g_sel[1] = t, g_dirty = true;
+        }
+        break;
+    }
+    case R_ITEM:
+    {
+        int t = picker(2, g_sel[2]);
+        if (t > 0)
+        {
+            push_undo();
+            item_on_map_struct it;
+            it.xpos = x, it.ypos = y, it.type = t;
+            item_on_map.push_back(it);
+            g_sel[2] = t, g_dirty = true;
+        }
+        break;
+    }
+    case R_DUNGEON:
+        push_undo();
+        if (!dungeon_at(x, y))
+            dungeon_on_map.push_back(new_dungeon(x, y)), g_dirty = true;
+        field_screen(x, y);
+        break;
+    case R_PORTAL:
+    {
+        std::string file = f.portal_mapfile.empty() ? std::string("map_start.xml") : f.portal_mapfile;
+        if (!text_input(T("Portal: target map (empty = no portal)", "Portal: Zielkarte (leer = kein Portal)"), file))
+            break;
+        file = pb::trim(file);
+        push_undo();
+        g_dirty = true;
+        if (file.empty())
+        {
+            f.portal_mapfile.clear();
+            f.portal_x = f.portal_y = 0;
+            status(T("Portal removed", "Portal entfernt"));
+            break;
+        }
+        ensure_xml_ext(file);
+        std::string sx = str(f.portal_x), sy = str(f.portal_y);
+        text_input(T("Portal: target x", "Portal: Ziel x"), sx);
+        text_input(T("Portal: target y", "Portal: Ziel y"), sy);
+        f.portal_mapfile = file;
+        f.portal_x       = (int)val(sx);
+        f.portal_y       = (int)val(sy);
+        status(T("Portal to ", "Portal nach ") + file + " " + str(f.portal_x) + ", " + str(f.portal_y));
+        break;
+    }
+    case R_MESSAGE:
+    {
+        std::string l1 = f.message_line1, l2 = f.message_line2;
+        if (!text_input(T("Message line 1 (both empty = no message)", "Nachricht Zeile 1 (beide leer = keine)"), l1))
+            break;
+        text_input(T("Message line 2", "Nachricht Zeile 2"), l2);
+        push_undo();
+        f.message_line1 = pb::trim(l1), f.message_line2 = pb::trim(l2), g_dirty = true;
+        break;
+    }
+    case R_EVENT:
+    {
+        std::string ev = f.event.empty() ? "event_" + str(rnd(9999)) : f.event;
+        if (!text_input(T("Event name (empty = delete)", "Ereignis-Name (leer = löschen)"), ev))
+            break;
+        push_undo();
+        f.event = pb::trim(ev);
+        if (f.event.empty())
+            f.event_xp = 0;
+        else
+            add_map_event(f.event, 0, f.event_xp);
+        g_dirty = true;
+        break;
+    }
+    case R_TRANSFORM:
+    {
+        push_undo();
+        map_transformation_struct t;
+        t.x = x, t.y = y;
+        t.new_field.tile_type = f.tile_type;
+        map_transformation.push_back(t);
+        g_dirty = true;
+        field_screen(x, y);
+        break;
+    }
+    case R_PIPETTE:
+        pipette(x, y);
+        break;
+    case R_CLEAR:
+        push_undo();
+        clear_area(x, y, x, y);
+        status(T("Field cleared", "Feld geleert"));
+        break;
+    case R_TEST:
+        g_test_requested = true;
+        break;
     }
 }
 
@@ -2152,6 +2726,11 @@ bool level_editor(bool resume)
     int pan_mx = 0, pan_my = 0, pan_vx = 0, pan_vy = 0;
     int last_fx = -999, last_fy = -999;
     uint32_t key_time = 0;
+    // long press on a field opens the ring menu; the change the press already made is taken back then
+    bool press = false, press_changed = false;
+    uint32_t press_time = 0;
+    int press_mx = 0, press_my = 0, press_fx = 0, press_fy = 0;
+    g_drag = 0;
     for (;;)
     {
         p.examineKeyboard();
@@ -2202,7 +2781,12 @@ bool level_editor(bool resume)
             A_MAP,
             A_EVENTS,
             A_GEN,
-            A_WEBS
+            A_WEBS,
+            A_REDO,
+            A_COPY,
+            A_CUT,
+            A_PASTE,
+            A_CLEAR
         };
         int action = A_NONE;
 
@@ -2218,6 +2802,25 @@ bool level_editor(bool resume)
                 action = A_EXIT;
             else if (hitb(mx, my, B_UNDO))
                 action = A_UNDO;
+            else if (hitb(mx, my, B_REDO))
+                action = A_REDO;
+            else if (hitb(mx, my, B_SELECT))
+                g_select = !g_select, g_overview = false;
+            else if (hitb(mx, my, B_OVERVIEW))
+                g_overview = !g_overview;
+            else if (g_select && hit(mx, my, PX, MODE_Y, 216, 22))
+            {
+                const int acts[4] = {A_COPY, A_CUT, A_PASTE, A_CLEAR};
+                for (int i = 0; i < 4; ++i)
+                    if (hitb(mx, my, mode_btn(i)))
+                        action = acts[i];
+            }
+            else if (!g_select && g_tool == TOOL_TILE && hit(mx, my, PX, MODE_Y, 216, 22))
+            {
+                for (int i = 0; i < MODE_COUNT; ++i)
+                    if (hitb(mx, my, mode_btn(i)))
+                        g_mode = i;
+            }
             else if (hitb(mx, my, B_GRID))
                 g_grid = !g_grid;
             else if (hitb(mx, my, B_MAP))
@@ -2234,6 +2837,49 @@ bool level_editor(bool resume)
                 scroll_palette(PAL_ROWS - 1);
             else if (pal_hover >= 0)
                 g_sel[kind] = ids[pal_hover];
+            else if (over_map && g_overview)
+            {
+                int fx = (mx - 8) / 8, fy = (my - 8) / 8;
+                if (in_map_(fx, fy))
+                {
+                    g_vx = fx - VIEW / 2, g_vy = fy - VIEW / 2;
+                    g_cx = fx, g_cy = fy;
+                    clamp_view();
+                }
+                g_overview = false;
+            }
+            else if (over_map && g_select)
+            {
+                if (in_map_(hx, hy))
+                {
+                    g_cx = hx, g_cy = hy;
+                    g_drag = 2;
+                    g_dx0 = g_dx1 = hx, g_dy0 = g_dy1 = hy;
+                    press = true, press_changed = false, press_time = p.elapsedMs();
+                    press_mx = mx, press_my = my, press_fx = hx, press_fy = hy;
+                }
+            }
+            else if (over_map && g_tool == TOOL_TILE && g_mode != MODE_PEN)
+            {
+                if (in_map_(hx, hy))
+                {
+                    g_cx = hx, g_cy = hy;
+                    press = true, press_changed = false, press_time = p.elapsedMs();
+                    press_mx = mx, press_my = my, press_fx = hx, press_fy = hy;
+                    if (g_mode == MODE_FILL)
+                    {
+                        push_undo();
+                        press_changed = true;
+                        int n = flood_fill(hx, hy, g_sel[0]);
+                        status(T("Filled ", "Gefüllt: ") + str(n) + T(" fields", " Felder"));
+                    }
+                    else
+                    {
+                        g_drag = 1;
+                        g_dx0 = g_dx1 = hx, g_dy0 = g_dy1 = hy;
+                    }
+                }
+            }
             else if (over_map)
             {
                 if (g_tool == TOOL_PAN)
@@ -2265,6 +2911,8 @@ bool level_editor(bool resume)
                         apply_tool(hx, hy, true);
                         stroke  = true;
                         last_fx = hx, last_fy = hy;
+                        press = true, press_changed = true, press_time = p.elapsedMs();
+                        press_mx = mx, press_my = my, press_fx = hx, press_fy = hy;
                     }
                 }
             }
@@ -2281,6 +2929,42 @@ bool level_editor(bool resume)
             {
                 apply_tool(hx, hy, false);
                 last_fx = hx, last_fy = hy;
+            }
+        }
+        // rectangle / line / selection drag
+        if (g_drag)
+        {
+            if (in_map_(hx, hy))
+                g_dx1 = hx, g_dy1 = hy;
+            if (!p.mouseLeft())
+            {
+                if (g_drag == 1 && g_sel[0] >= 0)
+                {
+                    push_undo();
+                    paint_tiles(shape_fields(g_mode, g_dx0, g_dy0, g_dx1, g_dy1), g_sel[0]);
+                }
+                else if (g_drag == 2)
+                {
+                    set_selection(g_dx0, g_dy0, g_dx1, g_dy1);
+                    status(T("Selected ", "Ausgewählt: ") + str(g_sx1 - g_sx0 + 1) + " x " + str(g_sy1 - g_sy0 + 1));
+                }
+                g_drag = 0;
+            }
+        }
+        // long press: ring menu
+        if (press)
+        {
+            if (!p.mouseLeft() || std::abs(mx - press_mx) > 8 || std::abs(my - press_my) > 8)
+                press = false;
+            else if (p.elapsedMs() - press_time > 450)
+            {
+                press = false;
+                if (press_changed)
+                    drop_last_change();
+                stroke = false;
+                g_drag = 0;
+                field_ring_menu(press_fx, press_fy);
+                key_lock = true, key_time = p.elapsedMs();
             }
         }
         if (panning)
@@ -2324,7 +3008,35 @@ bool level_editor(bool resume)
             if (p.keyPushed(pb::K_TAB))
                 g_tool = (g_tool + 1) % TOOL_COUNT, key_lock = true, key_time = now;
             if (p.keyPushed(pb::K_DELETE))
-                g_tool = TOOL_ERASE, key_lock = true, key_time = now;
+            {
+                if (g_select && g_has_sel)
+                    action = A_CLEAR;
+                else
+                    g_tool = TOOL_ERASE;
+                key_lock = true, key_time = now;
+            }
+            const int fx = in_map_(hx, hy) ? hx : g_cx, fy = in_map_(hx, hy) ? hy : g_cy;
+            if (p.keyPushed(pb::letterKey('Y')))
+                action = A_REDO, key_lock = true, key_time = now;
+            if (p.keyPushed(pb::letterKey('B')))
+                g_tool = TOOL_TILE, g_select = false, g_mode = (g_mode + 1) % MODE_COUNT, key_lock = true, key_time = now;
+            if (p.keyPushed(pb::letterKey('P')))
+                pipette(fx, fy), key_lock = true, key_time = now;
+            if (p.keyPushed(pb::letterKey('A')))
+                g_select = !g_select, g_overview = false, key_lock = true, key_time = now;
+            if (p.keyPushed(pb::letterKey('O')))
+                g_overview = !g_overview, key_lock = true, key_time = now;
+            if (p.keyPushed(pb::letterKey('R')))
+                field_ring_menu(fx, fy), key_lock = true, key_time = p.elapsedMs();
+            if (p.keyPushed(pb::letterKey('C')))
+                action = A_COPY, key_lock = true, key_time = now;
+            if (p.keyPushed(pb::letterKey('X')))
+                action = A_CUT, key_lock = true, key_time = now;
+            if (p.keyPushed(pb::letterKey('V')))
+            {
+                g_cx = fx, g_cy = fy;
+                action = A_PASTE, key_lock = true, key_time = now;
+            }
             if (p.keyPushed(pb::K_PAGE_UP))
                 scroll_palette(-(PAL_ROWS - 1)), key_lock = true, key_time = now;
             if (p.keyPushed(pb::K_PAGE_DOWN))
@@ -2350,7 +3062,15 @@ bool level_editor(bool resume)
             if (p.keyPushed(pb::K_RETURN) && in_map_(g_cx, g_cy))
                 field_screen(g_cx, g_cy), key_lock = true, key_time = now;
             if (p.keyPushed(pb::K_ESCAPE))
-                action = A_EXIT, key_lock = true, key_time = now;
+            {
+                if (g_overview)
+                    g_overview = false;
+                else if (g_select)
+                    g_select = false, g_has_sel = false;
+                else
+                    action = A_EXIT;
+                key_lock = true, key_time = now;
+            }
         }
         if (!p.keyPushed(pb::K_ALL))
             key_lock = false;
@@ -2381,6 +3101,31 @@ bool level_editor(bool resume)
             break;
         case A_UNDO:
             pop_undo();
+            break;
+        case A_REDO:
+            pop_redo();
+            break;
+        case A_COPY:
+            copy_selection();
+            break;
+        case A_CUT:
+            if (g_has_sel)
+            {
+                copy_selection();
+                push_undo();
+                clear_area(g_sx0, g_sy0, g_sx1, g_sy1);
+            }
+            break;
+        case A_PASTE:
+            paste_clip(g_cx, g_cy);
+            break;
+        case A_CLEAR:
+            if (g_has_sel)
+            {
+                push_undo();
+                clear_area(g_sx0, g_sy0, g_sx1, g_sy1);
+                status(T("Area cleared", "Bereich geleert"));
+            }
             break;
         case A_MAP:
             map_screen();

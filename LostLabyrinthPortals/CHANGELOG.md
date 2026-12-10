@@ -4,6 +4,16 @@ Alle Änderungen auf dem Branch `claude/LostLabyrinthPortals` (aismann/animatoon
 
 ---
 
+## 10.12.2026
+
+### Map-Editor: Ringmenü und bessere Werkzeuge
+- **Ringmenü pro Feld**: Feld gedrückt halten (~0,45 s, Maus oder Finger) oder **R**. Alles…, Kachel, Monster, Item, Dungeon, Portal, Nachricht, Ereignis, Verwandlung, Pipette, Leeren, Test hier.
+- **Wiederherstellen** (Knopf „Wiederh.“, **Y**) zu Rückgängig (Z), 60 Schritte.
+- **Kachel-Modi** (Knopfzeile über der Palette, **B**): Stift, Fläche, Linie, Füllen; Fläche/Linie mit grüner Vorschau.
+- **Auswahl** (**A**): Bereich aufziehen, **C** kopieren, **X** ausschneiden, **V** einfügen (Feld unter der Maus), **Entf** leeren. Kacheln, Portale, Nachrichten, Ereignisse, Monster, Items, Dungeons und Verwandlungen kommen mit.
+- **Pipette** (**P**) und **Überblick** (**O**, ganze Karte verkleinert, Klick springt hin).
+- Rechte Leiste: Zeile 1 Rückg./Wiederh./Raster/Karte, Zeile 2 Ereign./Auswahl/Überbl./Dungeon.
+
 ## 07.12.2026
 
 ### Karte zoomen, Mesh-Editor drehen und zoomen
